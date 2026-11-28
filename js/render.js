@@ -313,7 +313,7 @@ function mulberry32(a) {
   return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-function materialColors(st) {
+function materialColors(st, keepOrder = false) {
   const entry = PALETTES.find(([id]) => id === st.palette) || PALETTES[0];
   let base;
   if (st.palette === "custom") base = (st.custom || DEFAULT_CUSTOM).map(hexToRgb);
@@ -324,7 +324,26 @@ function materialColors(st) {
     const t = i / (n - 1) * (base.length - 1), j = Math.min(base.length - 2, Math.floor(t));
     out.push(mix(base[j], base[j + 1], t - j));
   }
-  return st.theme === "light" ? out.map((c) => mix(c, [255, 255, 255], 0.35)) : out;
+  if (st.theme !== "light") return out;
+  return keepOrder ? out.map((c) => mix(c, [255, 255, 255], 0.35)) : lightPalette(out);
+}
+
+// Light theme: dark colours (usually the ground) flip into pale tints of the same hue; mid and
+// light colours keep their lightness, so the accents stay vivid instead of going muddy.
+function lightPalette(cols) {
+  const labs = cols.map(rgbToOklab), lo = Math.min(...labs.map((l) => l[0])), out = [0, 0, 0];
+  return labs.map(([L, a, b]) => {
+    const w = clamp01((0.56 - L) / 0.16), f = w * w * (3 - 2 * w), Ln = L + (0.97 - 0.4 * (L - lo) - L) * f;
+    // Pale colours can't hold much chroma: shrink it until the colour fits in sRGB.
+    for (let c = 1.15; ; c *= 0.92) {
+      const A = a * c, B = b * c;
+      let l = Ln + 0.3963377774 * A + 0.2158037573 * B, m = Ln - 0.1055613458 * A - 0.0638541728 * B, s = Ln - 0.0894841775 * A - 1.2914855480 * B;
+      l = l * l * l; m = m * m * m; s = s * s * s;
+      const r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+            bl = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+      if ((r >= 0 && r <= 1 && g >= 0 && g <= 1 && bl >= 0 && bl <= 1) || c < 0.02) { oklabInto(Ln, A, B, out); return out.slice(); }
+    }
+  });
 }
 
 function renderMaterial(canvas, st, view) {

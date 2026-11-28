@@ -54,12 +54,13 @@ function makeMesh(rng, cols, W, H, S) {
 function renderArt(canvas, st, view) {
   const { W, H } = view, k = view.k ?? 1, ox = view.ox ?? 0, oy = view.oy ?? 0;
   const ctx = canvas.getContext("2d");
-  const cols = materialColors(st), N = cols.length;
+  const id = st.style === "abstract" ? st.abstract : st.gradient;
+  // Memphis and Topográfico build their own light look from the palette's original order.
+  const cols = materialColors(st, id === "memphis" || id === "topografia"), N = cols.length;
   const css = (c, a = 1) => `rgba(${c.map((v) => v.toFixed(1)).join(",")},${a})`;
   const u = Math.min(W, H) / 1080, S = st.size * u;
   const rng = mulberry32(st.seed * 7919 + 101);
   const dark = st.theme !== "light";
-  const id = st.style === "abstract" ? st.abstract : st.gradient;
   const inks = N > 2 ? cols.slice(1) : cols;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = "none"; ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
   ctx.shadowColor = "transparent"; ctx.shadowBlur = 0;
@@ -84,12 +85,12 @@ function renderArt(canvas, st, view) {
       const lam = 1 / (S * 32), starCell = S * 1.2, seed = st.seed;
       pixels(ctx, canvas, view, (X, Y, out) => {
         const t = Y / H;
-        let r = 0, g = 0, b = 0;
+        let r = 0, g = 0, b = 0, tot = 0;
         for (const c of curt) {
           const dy = Y - (c.base + c.amp * c.shape(X * lam + c.ph, c.ph));
           let I = dy > 0 ? Math.exp(-(dy * dy) / (c.w * c.w * 0.36)) : Math.exp(dy / (c.w * 6));
           I *= c.gain * (0.6 + 0.4 * clamp01(0.5 + c.fade(X / (S * 70), c.ph))) * (0.9 + 0.1 * c.rays(X / (S * 1.6), Y / (S * 60)));
-          const m = clamp01(-dy / (c.w * 6));
+          const m = clamp01(-dy / (c.w * 6)); tot += I;
           r += (c.hem[0] + (c.top[0] - c.hem[0]) * m) * I; g += (c.hem[1] + (c.top[1] - c.hem[1]) * m) * I; b += (c.hem[2] + (c.top[2] - c.hem[2]) * m) * I;
         }
         let sr = skyTop[0] + (skyBot[0] - skyTop[0]) * t, sg = skyTop[1] + (skyBot[1] - skyTop[1]) * t, sb = skyTop[2] + (skyBot[2] - skyTop[2]) * t;
@@ -101,9 +102,14 @@ function renderArt(canvas, st, view) {
             sr += s; sg += s; sb += s;
           }
         }
-        out[0] = linToSrgb(sr + (1 - sr) * (1 - Math.exp(-r * 1.5)));
-        out[1] = linToSrgb(sg + (1 - sg) * (1 - Math.exp(-g * 1.5)));
-        out[2] = linToSrgb(sb + (1 - sb) * (1 - Math.exp(-b * 1.5)));
+        if (dark) {
+          out[0] = linToSrgb(sr + (1 - sr) * (1 - Math.exp(-r * 1.5)));
+          out[1] = linToSrgb(sg + (1 - sg) * (1 - Math.exp(-g * 1.5)));
+          out[2] = linToSrgb(sb + (1 - sb) * (1 - Math.exp(-b * 1.5)));
+        } else { // a pale sky can't take more light: the curtains tint it like ink instead
+          const a = 1 - Math.exp(-tot * 1.3), d = tot > 1e-6 ? 1 / tot : 0;
+          out[0] = linToSrgb(sr + (r * d - sr) * a); out[1] = linToSrgb(sg + (g * d - sg) * a); out[2] = linToSrgb(sb + (b * d - sb) * a);
+        }
       });
       break;
     }
@@ -328,10 +334,11 @@ function renderArt(canvas, st, view) {
         const f = (h + 1) * LV, lvl = Math.round(f), g = LV * Math.hypot(gx, gy) * sc / k;
         const dpx = Math.abs(f - lvl) / Math.max(g, 1e-9);
         const index = lvl % IDX === 0, half = (index ? lwi : lw) / 2;
-        const cov = clamp01(half + 0.5 - dpx) * (index ? 0.78 : 0.7);
+        const cov = clamp01(half + 0.5 - dpx) * (index ? 0.78 : dark ? 0.7 : 0.85);
         if (cov > 0) {
           if (index) { lc[0] = accent[0]; lc[1] = accent[1]; lc[2] = accent[2]; }
-          else if (dark) lut(clamp01(t0 + 0.42), lc); else lut(clamp01(t0 * 0.5), lc);
+          else if (dark) lut(clamp01(t0 + 0.42), lc);
+          else { lut(clamp01(t0 * 0.5), lc); lc[0] *= 0.55; lc[1] *= 0.55; lc[2] *= 0.55; } // ink on paper
           out[0] = bg[0] + (lc[0] - bg[0]) * cov; out[1] = bg[1] + (lc[1] - bg[1]) * cov; out[2] = bg[2] + (lc[2] - bg[2]) * cov;
         } else { out[0] = bg[0]; out[1] = bg[1]; out[2] = bg[2]; }
       });

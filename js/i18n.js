@@ -48,6 +48,10 @@ const STR = {
   dark: ["oscuro", "dark"],
   light: ["claro", "light"],
   locale: ["es-ES", "en-US"],
+  dynGenerating: [(w, h) => `Generando claro y oscuro a ${w} × ${h} px…`, (w, h) => `Generating light and dark at ${w} × ${h} px…`],
+  dynDone: [(f) => `Descargado: ${f}. Ábrelo en Ajustes del Sistema › Fondo de pantalla › Añadir foto y elige «Automático».`,
+            (f) => `Downloaded: ${f}. Add it in System Settings › Wallpaper › Add Photo and choose “Automatic”.`],
+  dynFail: ["Este navegador no pudo codificar el HEIC. Prueba en Safari o Chrome en un Mac.", "This browser couldn't encode the HEIC. Try Safari or Chrome on a Mac."],
 };
 const t = (key, ...args) => { const v = STR[key][EN ? 1 : 0]; return typeof v === "function" ? v(...args) : v; };
 
@@ -100,6 +104,9 @@ const PAGE_EN = {
   "Añadir color": "Add colour", "Quitar color": "Remove colour", "Copiar paleta anterior": "Copy previous palette",
   "Color base": "Base colour", "Color inferior": "Bottom colour", "Color del patrón": "Pattern colour", "Automático": "Auto",
   "Escala": "Scale", "Dejar sitio a la barra de menús": "Leave room for the menu bar", "Grosor del patrón": "Pattern weight",
+  "Guardar dinámico (HEIC)": "Save dynamic (HEIC)",
+  "Claro y oscuro en un solo archivo: macOS cambia solo con la apariencia del sistema.":
+    "Light and dark in one file: macOS switches with the system appearance.",
   "Contraste": "Contrast", "Grosor de línea": "Line weight", "Fluidez": "Fluidity", "Cantidad de curvas": "Number of contours",
   "Relieve del fondo": "Background shading", "Colores": "Colours", "Grano": "Grain", "Relieve": "Relief", "Desenfoque": "Blur",
   "Girar orientación": "Rotate orientation", "Guardar este diseño": "Save this design", "Copiar enlace": "Copy link",

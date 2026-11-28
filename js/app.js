@@ -458,6 +458,9 @@
     });
     $("random").addEventListener("click", randomize);
     $("save").addEventListener("click", save);
+    $("saveDynamic").addEventListener("click", saveDynamic);
+    // Only offered where it's useful (a desktop) and possible (an HEVC encoder).
+    if (!isTouch) heicSupported(3840, 2160).then((ok) => { $("dynRow").hidden = !ok; });
     $("favAdd").addEventListener("click", addFav);
     $("share").addEventListener("click", share);
     $("sheetClose").addEventListener("click", closeSheet);
@@ -567,6 +570,30 @@
       setStatus(t("downloaded", filename));
     } catch (e) {
       setStatus(t("failed"));
+    } finally { btn.disabled = false; $("busy").hidden = true; }
+  }
+
+  // Dynamic HEIC: the same design rendered light and dark, for macOS to switch with the appearance.
+  async function saveDynamic() {
+    const btn = $("saveDynamic");
+    const { w, h } = dims();
+    btn.disabled = true; $("busy").hidden = false; setStatus(t("dynGenerating", w, h));
+    await new Promise((r) => setTimeout(r, 40));
+    try {
+      const shot = (theme) => {
+        const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+        render(cv, Object.assign(renderState(), { theme }), { W: w, H: h }); return cv;
+      };
+      const blob = await makeDynamicHeic(shot("light"), shot("dark"));
+      const tag = state.style === "pattern" ? state.pattern : `${currentDesign()}-${state.palette}`;
+      const filename = `tapiz-${tag}-${EN ? "dynamic" : "dinamico"}-${w}x${h}.heic`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setStatus(t("dynDone", filename));
+    } catch (e) {
+      setStatus(t("dynFail"));
     } finally { btn.disabled = false; $("busy").hidden = true; }
   }
 
