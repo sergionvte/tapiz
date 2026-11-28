@@ -460,6 +460,8 @@
     $("save").addEventListener("click", save);
     $("saveDynamic").addEventListener("click", saveDynamic);
     // Only offered where it's useful (a desktop) and possible (an HEVC encoder).
+    $("savePair").addEventListener("click", savePair);
+    $("pairRow").hidden = !isTouch;
     if (!isTouch) heicSupported(3840, 2160).then((ok) => { $("dynRow").hidden = !ok; });
     $("favAdd").addEventListener("click", addFav);
     $("share").addEventListener("click", share);
@@ -594,6 +596,36 @@
       setStatus(t("dynDone", filename));
     } catch (e) {
       setStatus(t("dynFail"));
+    } finally { btn.disabled = false; $("busy").hidden = true; }
+  }
+
+  // Light + dark PNGs of the same design: shared together on phones (one "Save 2 images"), downloaded elsewhere.
+  async function savePair() {
+    const btn = $("savePair");
+    const { w, h } = dims();
+    btn.disabled = true; $("busy").hidden = false; setStatus(t("pairGenerating", w, h));
+    await new Promise((r) => setTimeout(r, 40));
+    try {
+      const tag = state.style === "pattern" ? state.pattern : `${currentDesign()}-${state.palette}`;
+      const files = [];
+      for (const theme of ["light", "dark"]) {
+        const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+        render(cv, Object.assign(renderState(), { theme }), { W: w, H: h });
+        const blob = await new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error("toBlob"))), "image/png"));
+        files.push(new File([blob], `tapiz-${tag}-${t(theme)}-${w}x${h}.png`, { type: "image/png" }));
+      }
+      if (navigator.canShare && navigator.canShare({ files })) {
+        try { await navigator.share({ files }); setStatus(t("shared")); return; }
+        catch (err) { if (err && err.name === "AbortError") { setStatus(t("cancelled")); return; } }
+      }
+      for (const f of files) {
+        const url = URL.createObjectURL(f), a = document.createElement("a");
+        a.href = url; a.download = f.name; document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }
+      setStatus(t("pairDone"));
+    } catch (e) {
+      setStatus(t("failed"));
     } finally { btn.disabled = false; $("busy").hidden = true; }
   }
 

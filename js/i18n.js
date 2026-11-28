@@ -51,6 +51,8 @@ const STR = {
   dynGenerating: [(w, h) => `Generando claro y oscuro a ${w} × ${h} px…`, (w, h) => `Generating light and dark at ${w} × ${h} px…`],
   dynDone: [(f) => `Descargado: ${f}. Ábrelo en Ajustes del Sistema › Fondo de pantalla › Añadir foto y elige «Automático».`,
             (f) => `Downloaded: ${f}. Add it in System Settings › Wallpaper › Add Photo and choose “Automatic”.`],
+  pairGenerating: [(w, h) => `Generando las dos versiones a ${w} × ${h} px…`, (w, h) => `Generating both versions at ${w} × ${h} px…`],
+  pairDone: ["Listo: claro y oscuro guardados.", "Done: light and dark saved."],
   dynFail: ["Este navegador no pudo codificar el HEIC. Prueba en Safari o Chrome en un Mac.", "This browser couldn't encode the HEIC. Try Safari or Chrome on a Mac."],
 };
 const t = (key, ...args) => { const v = STR[key][EN ? 1 : 0]; return typeof v === "function" ? v(...args) : v; };
@@ -105,6 +107,9 @@ const PAGE_EN = {
   "Color base": "Base colour", "Color inferior": "Bottom colour", "Color del patrón": "Pattern colour", "Automático": "Auto",
   "Escala": "Scale", "Dejar sitio a la barra de menús": "Leave room for the menu bar", "Grosor del patrón": "Pattern weight",
   "Guardar dinámico (HEIC)": "Save dynamic (HEIC)",
+  "Guardar claro + oscuro": "Save light + dark",
+  "Las dos versiones para alternarlas con Atajos al amanecer y al atardecer.":
+    "Both versions, to switch between them with Shortcuts at sunrise and sunset.",
   "Claro y oscuro en un solo archivo: macOS cambia solo con la apariencia del sistema.":
     "Light and dark in one file: macOS switches with the system appearance.",
   "Contraste": "Contrast", "Grosor de línea": "Line weight", "Fluidez": "Fluidity", "Cantidad de curvas": "Number of contours",
