@@ -536,6 +536,12 @@ function renderMaterial(canvas, st, view) {
     }
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // Solid top rows (plus the menu-bar strip): a plain area for a phone's clock, ending on a grid line.
+  const sr = Math.min(ny - 1, Math.max(0, Math.round(st.solidRows || 0)));
+  if (sr > 0) {
+    const y = Math.round((band + offY + sr * gy - oy) * k);
+    if (y > 0) { ctx.fillStyle = css(st.solidAuto === false ? hexToRgb(st.solidColor) : cols[0]); ctx.fillRect(0, 0, canvas.width, y); }
+  }
   addGrain(ctx, canvas.width, canvas.height, st.grain, view.grainScale ?? 1);
 }
 

@@ -4,14 +4,14 @@
 
   // Everything that defines a design (shared by favourites and links).
   const DESIGN_KEYS = ["tiles", "style", "theme", "base", "bottomAuto", "bottom", "dotAuto", "dot", "pattern", "shape", "abstract",
-    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "fluid"];
+    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "fluid", "solidRows", "solidAuto", "solidColor"];
 
   // ---------- state ----------
   let state = Object.assign({
     preset: "auto", rotated: false, cw: 1320, ch: 2868, view: "full", tab: "design", mock: false,
     style: "pattern", shape: "bauhaus", abstract: "liquido", gradient: "malla",
     palette: "costa", lastPalette: "costa", layers: 10, seed: 7, custom: DEFAULT_CUSTOM.slice(), menubar: false,
-    topoWidth: 40, topoLines: 50, topoShade: 70, fluid: 50,
+    topoWidth: 40, topoLines: 50, topoShade: 70, fluid: 50, solidRows: 0, solidAuto: true, solidColor: "#1b1f3b",
   }, ORIGINAL);
   try {
     const saved = JSON.parse(localStorage.getItem("tapiz-state") || localStorage.getItem("perforado-state") || "null");
@@ -37,6 +37,9 @@
     state.menubar = !!state.menubar;
     for (const [k, d] of [["topoWidth", 40], ["topoLines", 50], ["topoShade", 70], ["fluid", 50]]) state[k] = Number.isFinite(+state[k]) ? Math.max(0, Math.min(100, +state[k])) : d;
     state.menuPx = Math.max(0, Math.min(400, Math.round(+state.menuPx || 0)));
+    state.solidRows = Math.max(0, Math.min(200, Math.round(+state.solidRows || 0)));
+    state.solidAuto = state.solidAuto !== false;
+    if (!/^#[0-9a-f]{6}$/i.test(state.solidColor)) state.solidColor = "#1b1f3b";
   }
 
   // Grid-based Material designs choose a tile count instead of a free scale.
@@ -65,7 +68,7 @@
     return state.menuPx > 0 ? Math.min(Math.round(d.h / 4), state.menuPx) : autoMenuPx();
   }
   const bandPx = () => state.menubar && isGrid() ? menuBarPx() : 0;
-  const renderState = () => Object.assign({}, state, { band: bandPx() });
+  const renderState = () => Object.assign({}, state, { band: bandPx(), solidRows: isGrid() ? state.solidRows : 0 });
   // Tile counts across the short side, from huge tiles to tiny ones. Counts whose square cells
   // divide the long side (within 2 %) fit exactly; the rest keep square cells, centred, with equal
   // cut-off cells at both ends of the long side.
@@ -370,6 +373,11 @@
   function syncScale() {
     const el = $("size"), d = dims();
     $("menubarRow").hidden = state.tab !== "adjust" || !isGrid() || d.w <= d.h;
+    $("solidRow").hidden = state.tab !== "adjust" || !isGrid();
+    $("solidColorRow").hidden = $("solidRow").hidden || !state.solidRows;
+    $("solidAuto").checked = state.solidAuto;
+    $("solidColor").disabled = state.solidAuto;
+    $("solidColor").value = state.solidAuto ? rgbToHex(materialColors(state)[0]) : state.solidColor;
     $("menubar").checked = state.menubar;
     $("menubarPx").hidden = !state.menubar;
     $("menubarPx").placeholder = String(autoMenuPx());
@@ -379,6 +387,11 @@
       const opts = tileOptions(), idx = snapTiles(opts);
       el.min = 0; el.max = opts.length - 1; el.step = 1; el.value = idx;
       $("sizeOut").textContent = opts[idx].label;
+      // Rows run down the screen: the long side in portrait, the short side in landscape.
+      const o = opts[idx], rows = d.w <= d.h - bandPx() ? o.m : o.n, max = Math.max(0, rows - 1);
+      state.solidRows = Math.min(state.solidRows, max);
+      const sl = $("solidRows"); sl.max = max; sl.value = state.solidRows;
+      $("solidRowsOut").textContent = t("solidRows", state.solidRows, rows);
     } else {
       el.min = 8; el.max = 80; el.step = 0.1; el.value = state.size;
       $("sizeOut").textContent = "";
@@ -404,6 +417,12 @@
       syncInputs(); draw(false);
     });
     document.querySelectorAll('input[name="view"]').forEach((r) => r.addEventListener("change", (e) => { state.view = e.target.value; draw(false); }));
+    $("solidRows").addEventListener("input", (e) => { state.solidRows = +e.target.value; syncScale(); draw(false); });
+    $("solidAuto").addEventListener("change", (e) => {
+      if (!e.target.checked) state.solidColor = rgbToHex(materialColors(state)[0]);
+      state.solidAuto = e.target.checked; syncScale(); draw();
+    });
+    $("solidColor").addEventListener("input", (e) => { state.solidColor = e.target.value; draw(false); });
     $("menubar").addEventListener("change", (e) => { state.menubar = e.target.checked; syncScale(); draw(false); });
     $("menubarPx").addEventListener("input", (e) => {
       const v = parseInt(e.target.value, 10);

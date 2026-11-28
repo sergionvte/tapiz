@@ -48,6 +48,7 @@ const STR = {
   dark: ["oscuro", "dark"],
   light: ["claro", "light"],
   locale: ["es-ES", "en-US"],
+  solidRows: [(v, n) => v ? `${v} de ${n}` : "ninguna", (v, n) => v ? `${v} of ${n}` : "none"],
   dynGenerating: [(w, h) => `Generando claro y oscuro a ${w} × ${h} px…`, (w, h) => `Generating light and dark at ${w} × ${h} px…`],
   dynDone: [(f) => `Descargado: ${f}. Ábrelo en Ajustes del Sistema › Fondo de pantalla › Añadir foto y elige «Automático».`,
             (f) => `Downloaded: ${f}. Add it in System Settings › Wallpaper › Add Photo and choose “Automatic”.`],
@@ -112,6 +113,8 @@ const PAGE_EN = {
     "Both versions, to switch between them with Shortcuts at sunrise and sunset.",
   "Claro y oscuro en un solo archivo: macOS cambia solo con la apariencia del sistema.":
     "Light and dark in one file: macOS switches with the system appearance.",
+  "Filas lisas arriba": "Solid rows at the top", "Color automático": "Auto colour",
+  "Color de las filas lisas": "Colour of the solid rows",
   "Contraste": "Contrast", "Grosor de línea": "Line weight", "Fluidez": "Fluidity", "Cantidad de curvas": "Number of contours",
   "Relieve del fondo": "Background shading", "Colores": "Colours", "Grano": "Grain", "Relieve": "Relief", "Desenfoque": "Blur",
   "Girar orientación": "Rotate orientation", "Guardar este diseño": "Save this design", "Copiar enlace": "Copy link",
