@@ -4,14 +4,14 @@
 
   // Everything that defines a design (shared by favourites and links).
   const DESIGN_KEYS = ["tiles", "style", "theme", "base", "bottomAuto", "bottom", "dotAuto", "dot", "pattern", "shape", "abstract",
-    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "fluid", "solidRows", "solidAuto", "solidColor"];
+    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "fluid", "solidRows", "solidAuto", "solidColor", "solidFade", "solidGrad"];
 
   // ---------- state ----------
   let state = Object.assign({
     preset: "auto", rotated: false, cw: 1320, ch: 2868, view: "full", tab: "design", mock: false,
     style: "pattern", shape: "bauhaus", abstract: "liquido", gradient: "malla",
     palette: "costa", lastPalette: "costa", layers: 10, seed: 7, custom: DEFAULT_CUSTOM.slice(), menubar: false,
-    topoWidth: 40, topoLines: 50, topoShade: 70, fluid: 50, solidRows: 0, solidAuto: true, solidColor: "#1b1f3b",
+    topoWidth: 40, topoLines: 50, topoShade: 70, fluid: 50, solidRows: 0, solidAuto: true, solidColor: "#1b1f3b", solidFade: false, solidGrad: false,
   }, ORIGINAL);
   try {
     const saved = JSON.parse(localStorage.getItem("tapiz-state") || localStorage.getItem("perforado-state") || "null");
@@ -39,6 +39,7 @@
     state.menuPx = Math.max(0, Math.min(400, Math.round(+state.menuPx || 0)));
     state.solidRows = Math.max(0, Math.min(200, Math.round(+state.solidRows || 0)));
     state.solidAuto = state.solidAuto !== false;
+    state.solidFade = !!state.solidFade; state.solidGrad = !!state.solidGrad;
     if (!/^#[0-9a-f]{6}$/i.test(state.solidColor)) state.solidColor = "#1b1f3b";
   }
 
@@ -374,7 +375,8 @@
     const el = $("size"), d = dims();
     $("menubarRow").hidden = state.tab !== "adjust" || !isGrid() || d.w <= d.h;
     $("solidRow").hidden = state.tab !== "adjust" || !isGrid();
-    $("solidColorRow").hidden = $("solidRow").hidden || !state.solidRows;
+    $("solidColorRow").hidden = $("solidFxRow").hidden = $("solidRow").hidden || !state.solidRows;
+    $("solidFade").checked = state.solidFade; $("solidGrad").checked = state.solidGrad;
     $("solidAuto").checked = state.solidAuto;
     $("solidColor").disabled = state.solidAuto;
     $("solidColor").value = state.solidAuto ? rgbToHex(materialColors(state)[0]) : state.solidColor;
@@ -422,6 +424,7 @@
       if (!e.target.checked) state.solidColor = rgbToHex(materialColors(state)[0]);
       state.solidAuto = e.target.checked; syncScale(); draw();
     });
+    for (const id of ["solidFade", "solidGrad"]) $(id).addEventListener("change", (e) => { state[id] = e.target.checked; draw(false); });
     $("solidColor").addEventListener("input", (e) => { state.solidColor = e.target.value; draw(false); });
     $("menubar").addEventListener("change", (e) => { state.menubar = e.target.checked; syncScale(); draw(false); });
     $("menubarPx").addEventListener("input", (e) => {

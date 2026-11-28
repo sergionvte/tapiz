@@ -115,6 +115,7 @@ const PAGE_EN = {
     "Light and dark in one file: macOS switches with the system appearance.",
   "Filas lisas arriba": "Solid rows at the top", "Color automático": "Auto colour",
   "Color de las filas lisas": "Colour of the solid rows",
+  "Difuminar hacia la cuadrícula": "Fade into the grid", "Degradado tenue": "Subtle gradient",
   "Contraste": "Contrast", "Grosor de línea": "Line weight", "Fluidez": "Fluidity", "Cantidad de curvas": "Number of contours",
   "Relieve del fondo": "Background shading", "Colores": "Colours", "Grano": "Grain", "Relieve": "Relief", "Desenfoque": "Blur",
   "Girar orientación": "Rotate orientation", "Guardar este diseño": "Save this design", "Copiar enlace": "Copy link",

@@ -540,7 +540,20 @@ function renderMaterial(canvas, st, view) {
   const sr = Math.min(ny - 1, Math.max(0, Math.round(st.solidRows || 0)));
   if (sr > 0) {
     const y = Math.round((band + offY + sr * gy - oy) * k);
-    if (y > 0) { ctx.fillStyle = css(st.solidAuto === false ? hexToRgb(st.solidColor) : cols[0]); ctx.fillRect(0, 0, canvas.width, y); }
+    const c = st.solidAuto === false ? hexToRgb(st.solidColor) : cols[0], rgba = (v, a) => `rgba(${v.map((x) => x.toFixed(1)).join(",")},${a})`;
+    if (y > 0) {
+      if (st.solidGrad) { // subtle: the top is only a little lighter (dark theme) or deeper (light theme)
+        const top = mix(c, st.theme === "light" ? [0, 0, 0] : [255, 255, 255], 0.09), y0 = Math.round(-oy * k);
+        const gr = ctx.createLinearGradient(0, y0, 0, y); gr.addColorStop(0, css(top)); gr.addColorStop(1, css(c));
+        ctx.fillStyle = gr;
+      } else ctx.fillStyle = css(c);
+      ctx.fillRect(0, 0, canvas.width, y);
+    }
+    if (st.solidFade) { // the solid colour dissolves into the tiles over about a row and a half
+      const len = 1.5 * gy * k, gr = ctx.createLinearGradient(0, y, 0, y + len);
+      for (let i = 0; i <= 8; i++) { const t = i / 8, a = 1 - t * t * (3 - 2 * t); gr.addColorStop(t, rgba(c, a.toFixed(3))); }
+      ctx.fillStyle = gr; ctx.fillRect(0, Math.max(0, y), canvas.width, len + 1);
+    }
   }
   addGrain(ctx, canvas.width, canvas.height, st.grain, view.grainScale ?? 1);
 }
