@@ -16,7 +16,8 @@ const slug = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").rep
     for (const dev of cfg.devices) {
       const dir = path.join(outDir, `Tapiz ${pack.title}`, dev.folder);
       fs.mkdirSync(dir, { recursive: true });
-      for (const d of pack.designs) for (const theme of pack.themes) {
+      // THEME=dark|light renders only that theme (e.g. to redo light versions after a palette change).
+      for (const d of pack.designs) for (const theme of pack.themes.filter((t) => !process.env.THEME || t === process.env.THEME)) {
         const file = path.join(dir, `${slug(pack.title)}-${slug(d.name)}-${theme}.png`);
         if (fs.existsSync(file) || fs.existsSync(file.replace(/\.png$/, ".jpg"))) continue;
         const b64 = await page.evaluate(([des, w, h]) => renderPng(des, w, h), [Object.assign({}, d.design, { theme }), dev.w, dev.h]);
