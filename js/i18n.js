@@ -80,7 +80,8 @@ const NAMES_EN = {
   menta: "Mint", arena: "Sand", sorbete: "Sorbet", mediterraneo: "Mediterranean", miel: "Honey", granada: "Pomegranate",
   tropical: "Tropical", grafito: "Graphite", brisa: "Breeze", melocoton: "Peach", ultravioleta: "Ultraviolet",
   citrico: "Citrus", nordico: "Nordic", vino: "Wine", lima: "Lime", cereza: "Cherry", arcilla: "Clay", hielo: "Ice",
-  vaporwave: "Vaporwave", selva: "Jungle", mono: "Monochrome", custom: "Custom",
+  vaporwave: "Vaporwave", selva: "Jungle", gruvbox: "Gruvbox", atomone: "One Dark", catppuccin: "Catppuccin",
+  solarized: "Solarized", rosepine: "Rosé Pine", tokyonight: "Tokyo Night", mono: "Monochrome", custom: "Custom",
   // presets
   auto: "This screen", mba13x: "MacBook Air 13″ · more space", fhd: "Full HD monitor",
   qhd: "QHD monitor", uw: "Ultrawide 21:9", "4k": "4K monitor", "5k": "Studio Display 5K",

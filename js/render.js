@@ -313,42 +313,63 @@ function mulberry32(a) {
   return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-function materialColors(st, keepOrder = false) {
-  const entry = PALETTES.find(([id]) => id === st.palette) || PALETTES[0];
+// Palette colours interpolated to st.layers stops. The light theme uses the palette's designed
+// light version (PALETTES entry [3]: same length, same roles and order, index 0 = ground), so
+// the light and dark wallpapers of one design are the same picture in two keys. Palettes without
+// one (mono, custom) get the algorithmic fallback below.
+function materialColors(st) {
+  const entry = PALETTES.find(([id]) => id === st.palette) || PALETTES[0], light = st.theme === "light";
   let base;
   if (st.palette === "custom") base = (st.custom || DEFAULT_CUSTOM).map(hexToRgb);
-  else if (entry[2]) base = entry[2].map(hexToRgb);
+  else if (entry[2]) base = (light && entry[3] ? entry[3] : entry[2]).map(hexToRgb);
   else { const [h, s] = rgbToHsl(hexToRgb(st.base)); base = [0, 1, 2, 3, 4, 5, 6].map((i) => hslToRgb(h, Math.max(0.15, s) * (1 - i * 0.06), 0.08 + i * 0.12)); }
+  if (light && !(entry[3] && st.palette !== "custom")) base = lightPalette(base);
   const n = Math.max(2, st.layers || base.length), out = [];
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1) * (base.length - 1), j = Math.min(base.length - 2, Math.floor(t));
     out.push(mix(base[j], base[j + 1], t - j));
   }
-  if (st.theme !== "light") return out;
-  return keepOrder ? out.map((c) => mix(c, [255, 255, 255], 0.35)) : lightPalette(out);
+  return out;
 }
 
-// Light theme: the palette's ends swap places and the middle stays. Dark colours (usually the
-// ground) become light tints of their hue — the darkest lands on L 0.86, the next ones step down
-// so they stay distinguishable — and light colours (creams, whites: the accents that pop on a
-// dark ground) become deep inks of their hue, so the light version keeps the dark one's contrast.
-// Mid colours keep their lightness, so the vivid accents stay vivid.
+// Light theme fallback, the same recipe the designed light palettes start from: the ground
+// becomes a light tint of its own hue (coloured, never white), and every other colour keeps its
+// hue and the contrast it had against the dark ground (a little softened), so each role reads
+// the same in both themes — the dark ground's near tones become soft tints, mid accents deepen
+// slightly and the light creams turn into deep inks.
+const relLum = (c) => 0.2126 * srgbToLin(c[0]) + 0.7152 * srgbToLin(c[1]) + 0.0722 * srgbToLin(c[2]);
+function oklchRgb(L, C, h) { // shrinks chroma until the colour fits in sRGB
+  const ca = Math.cos(h), sa = Math.sin(h), out = [0, 0, 0];
+  for (let c = C; ; c *= 0.94) {
+    const A = c * ca, B = c * sa;
+    let l = L + 0.3963377774 * A + 0.2158037573 * B, m = L - 0.1055613458 * A - 0.0638541728 * B, s = L - 0.0894841775 * A - 1.2914855480 * B;
+    l = l * l * l; m = m * m * m; s = s * s * s;
+    const r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+          bl = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s, e = 1e-4;
+    if ((r >= -e && r <= 1 + e && g >= -e && g <= 1 + e && bl >= -e && bl <= 1 + e) || c < 0.002) { oklabInto(L, A, B, out); return out; }
+  }
+}
 function lightPalette(cols) {
-  const labs = cols.map(rgbToOklab), Ls = labs.map((l) => l[0]), lo = Math.min(...Ls), hi = Math.max(...Ls), out = [0, 0, 0];
-  const smooth = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
-  return labs.map(([L, a, b]) => {
-    const fd = smooth((0.56 - L) / 0.16), fl = smooth((L - 0.72) / 0.14);
-    const toLight = Math.max(0.7, 0.86 - 0.9 * (L - lo)), toDark = Math.min(0.46, 0.3 + 0.9 * (hi - L));
-    const Ln = L + (toLight - L) * fd + (toDark - L) * fl;
-    // Lighter colours can't hold as much chroma: shrink it until the colour fits in sRGB.
-    for (let c = 1.2 + 0.3 * fd + 0.6 * fl; ; c *= 0.92) {
-      const A = a * c, B = b * c;
-      let l = Ln + 0.3963377774 * A + 0.2158037573 * B, m = Ln - 0.1055613458 * A - 0.0638541728 * B, s = Ln - 0.0894841775 * A - 1.2914855480 * B;
-      l = l * l * l; m = m * m * m; s = s * s * s;
-      const r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-            bl = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
-      if ((r >= 0 && r <= 1 && g >= 0 && g <= 1 && bl >= 0 && bl <= 1) || c < 0.02) { oklabInto(Ln, A, B, out); return out.slice(); }
+  const labs = cols.map(rgbToOklab), [, a0, b0] = labs[0], C0 = Math.hypot(a0, b0), h0 = Math.atan2(b0, a0);
+  const ground = oklchRgb(0.9, Math.min(0.06, Math.max(0.03, C0 * 0.8)), h0);
+  const Yg = relLum(ground), Y0 = relLum(cols[0]);
+  return cols.map((c, i) => {
+    if (i === 0) return ground;
+    // The deepest inks stop at about L 0.37: rich colour rather than near black, so the light
+    // version stays light overall.
+    const Y = relLum(c), ratio = Math.pow((Math.max(Y, Y0) + 0.05) / (Math.min(Y, Y0) + 0.05), 0.8);
+    const target = Math.max(0.05, (Yg + 0.05) / ratio - 0.05);
+    // Creams and other highlights would deepen into brown or olive: like a designer swapping
+    // ground and text, they become deep inks of the ground's hue instead.
+    const [L, a, b] = labs[i], C = Math.hypot(a, b), w = Math.max(clamp01((0.07 - C) / 0.04), clamp01((L - 0.74) / 0.12)) * clamp01(C0 / 0.02); // a grey ground has no hue to lend
+    const ha = a * (1 - w) + Math.cos(h0) * C0 * w, hb = b * (1 - w) + Math.sin(h0) * C0 * w;
+    const Cn = Math.max(C, w * C0 * 1.3), h = Math.atan2(hb, ha);
+    let lo = 0.05, hi = 0.9, rgb = ground; // lightness with that luminance, by bisection
+    for (let k = 0; k < 24; k++) {
+      const m = (lo + hi) / 2; rgb = oklchRgb(m, Cn * (m > 0.75 ? 0.8 : 1.15), h);
+      if (relLum(rgb) > target) hi = m; else lo = m;
     }
+    return rgb;
   });
 }
 
