@@ -471,8 +471,13 @@ function renderMaterial(canvas, st, view) {
         if (vert) { split(x, y, a, h, depth + 1); split(x + a, y, w - a, h, depth + 1); }
         else { split(x, y, w, a, depth + 1); split(x, y + a, w, h - a, depth + 1); }
       };
-      if (band > 0) split(-gap / 2, band - g - gap / 2, W + gap, g, 0); // cut-off row behind the menu bar
-      split(-gap / 2, band - gap / 2, W + gap, Hu + gap, 0);
+      // An outer margin equal to the gap between blocks on all four sides. The top margin starts
+      // where the grid does: below the menu-bar strip and below any solid rows, so the strip and
+      // the solid area are plain and no block is ever cut. Blocks don't snap to grid cells, so
+      // cut tiles (st.tilesCut) change nothing here.
+      const sr = Math.min(ny - 1, Math.max(0, Math.round(st.solidRows || 0)));
+      const top = band + (sr > 0 ? offY + sr * gy : 0);
+      split(gap / 2, top + gap / 2, W - gap, H - top - gap, 0);
       break;
     }
     case "truchet": {
@@ -675,7 +680,7 @@ function renderMaterial(canvas, st, view) {
       const R2 = M * (0.2 + rng() * 0.1), a2 = rng() * TAU, o2 = (R1 + R2) * (0.55 + rng() * 0.2);
       discs.push(d1, { x: Math.max(0, Math.min(W, d1.x + Math.cos(a2) * o2)), y: Math.max(0, Math.min(H, d1.y + Math.sin(a2) * o2)), R: R2, c: pick(rng, d1.c) });
       if (rng() < 0.6) {
-        let best = null, bd = -1;
+        let best = null, bd = -Infinity;
         for (let q = 0; q < 6; q++) {
           const x = W * (0.1 + rng() * 0.8), y = H * (0.1 + rng() * 0.8), d = Math.min(...discs.map((e) => Math.hypot(x - e.x, y - e.y) - e.R));
           if (d > bd) { bd = d; best = { x, y }; }

@@ -48,7 +48,7 @@
   }
 
   // Grid-based Material designs choose a tile count instead of a free scale.
-  const GRID_SHAPES = ["bauhaus", "bloques", "truchet", "dianas", "tejido", "colcha", "abanicos"];
+  const GRID_SHAPES = ["bauhaus", "bloques", "truchet", "dianas", "tejido", "colcha", "abanicos", "petalos", "azulejo"];
   const isGrid = () => state.style === "material" && GRID_SHAPES.includes(state.shape);
   // Tile counts (across the short side) whose cells stay square to within tol on this screen.
   // Menu bar height in wallpaper pixels for the current screen (landscape only).
