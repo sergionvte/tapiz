@@ -20,7 +20,11 @@
   const fromHash = readHash();
   if (fromHash) Object.assign(state, fromHash, { tab: "design" });
   sanitize();
-  const persist = () => { try { localStorage.setItem("tapiz-state", JSON.stringify(state)); } catch (e) {} };
+  let persistTimer = 0;
+  const persist = () => {
+    clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => { try { localStorage.setItem("tapiz-state", JSON.stringify(state)); } catch (e) {} }, 300);
+  };
   const pan = { x: 0.5, y: 0.35 };
 
   function sanitize() {
@@ -122,7 +126,13 @@
   // ---------- preview ----------
   const preview = $("preview"), device = $("device"), viewport = $("viewport");
   // Per-pixel styles are costly, so their live preview uses fewer canvas pixels.
-  const previewDpr = () => Math.min(window.devicePixelRatio || 1, state.style === "pattern" ? 2 : 1.25);
+  // While a slider, colour picker or pan is being dragged the preview renders at half resolution
+  // (a quarter of the pixels) and sharpens again once the input settles.
+  let lowRes = false, settleTimer = 0;
+  const previewDpr = () => {
+    const full = Math.min(window.devicePixelRatio || 1, state.style === "pattern" ? 2 : 1.25);
+    return lowRes ? Math.max(0.5, full * 0.5) : full;
+  };
 
   // Same query as the phone layout in styles.css.
   const PHONE_MQ = matchMedia("(max-width: 899px) and (orientation: portrait), (max-width: 599px)");
@@ -183,35 +193,52 @@
     $("lockDate").textContent = now.toLocaleDateString(t("locale"), { weekday: "long", day: "numeric", month: "long" });
   }
 
-  let pending = 0, thumbsDue = false;
+  // Thumbnails only live in the Design tab: changes elsewhere just mark them stale, and they are
+  // redrawn (a few per frame) when that tab is showing and nothing is being dragged.
+  let pending = 0, thumbsDirty = true;
   function draw(thumbs = true) {
     cancelAnimationFrame(pending);
-    thumbsDue = thumbsDue || thumbs; // a later draw(false) in the same frame must not drop thumbnails
+    if (thumbs) thumbsDirty = true;
     pending = requestAnimationFrame(() => {
-      thumbs = thumbsDue; thumbsDue = false;
       const { w, h } = fitPreview();
       render(preview, renderState(), previewView(w, h));
       const d = dims();
       $("meta").textContent = `${d.w} × ${d.h} px · ${d.name}`;
       $("badge").hidden = state.view !== "detail";
-      if (thumbs) drawThumbs();
+      if (thumbsDirty && !lowRes && state.tab === "design") { thumbsDirty = false; drawThumbs(); }
       persist();
     });
   }
+  // For continuous input (dragging): fast low-resolution frames, then one sharp frame.
+  function drawLive(thumbs = true) {
+    lowRes = true;
+    if (thumbs) thumbsDirty = true;
+    draw(false);
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => { lowRes = false; draw(false); }, 220);
+  }
 
+  // Thumbnails are drawn in small batches across frames so the page never freezes.
+  let thumbJob = 0;
   function drawThumbs() {
+    cancelAnimationFrame(thumbJob);
+    const jobs = [];
     if (state.style === "pattern") {
       const st = Object.assign({}, state, { grad: 0, bottomAuto: true });
-      document.querySelectorAll("#patterns canvas").forEach((cv) => {
-        render(cv, Object.assign({}, st, { pattern: cv.dataset.id }), { W: 1080, H: 1080, k: cv.width / 130, ox: 400, oy: 400, grainScale: 0.4 });
-      });
+      document.querySelectorAll("#patterns canvas").forEach((cv) => jobs.push(() =>
+        render(cv, Object.assign({}, st, { pattern: cv.dataset.id }), { W: 1080, H: 1080, k: cv.width / 130, ox: 400, oy: 400, grainScale: 0.4 })));
     } else {
-      const key = { material: "shape", abstract: "abstract", gradient: "gradient" }[state.style];
-      document.querySelectorAll(`#grid-${state.style} canvas`).forEach((cv) => {
-        render(cv, Object.assign({}, state, { [key]: cv.dataset.id }), { W: 1080, H: 1080, k: cv.width / 1080, grainScale: 0.4 });
-      });
+      const key = { material: "shape", abstract: "abstract", gradient: "gradient" }[state.style], st = Object.assign({}, state);
+      document.querySelectorAll(`#grid-${state.style} canvas`).forEach((cv) => jobs.push(() =>
+        render(cv, Object.assign({}, st, { [key]: cv.dataset.id }), { W: 1080, H: 1080, k: cv.width / 1080, grainScale: 0.4 })));
     }
-    drawStyleCards();
+    jobs.unshift(drawStyleCards);
+    const step = () => {
+      const t0 = performance.now();
+      while (jobs.length && performance.now() - t0 < 12) jobs.shift()();
+      if (jobs.length) thumbJob = requestAnimationFrame(step);
+    };
+    step();
   }
 
   // Style cards show each family with the current colours.
@@ -241,7 +268,7 @@
     const { w, h } = dims(), dpr = window.devicePixelRatio || 1;
     pan.x = Math.max(0, Math.min(1, drag.px - (e.clientX - drag.x) * dpr / w));
     pan.y = Math.max(0, Math.min(1, drag.py - (e.clientY - drag.y) * dpr / h));
-    draw(false);
+    drawLive(false);
   });
   const endDrag = () => { drag = null; };
   preview.addEventListener("pointerup", endDrag);
@@ -322,7 +349,7 @@
     box.replaceChildren(...state.custom.map((hex, i) => {
       const inp = document.createElement("input");
       inp.type = "color"; inp.value = hex; inp.id = "custom" + i; inp.setAttribute("aria-label", t("paletteColor", i + 1));
-      inp.addEventListener("input", (e) => { state.custom[i] = e.target.value; paintStrips(); draw(); });
+      inp.addEventListener("input", (e) => { state.custom[i] = e.target.value; paintStrips(); drawLive(); });
       return inp;
     }));
     $("customAdd").disabled = state.custom.length >= 10;
@@ -382,7 +409,6 @@
     document.querySelectorAll(".tabs button").forEach((b) => { b.tabIndex = b.dataset.tab === state.tab ? 0 : -1; });
     $("panel").setAttribute("aria-labelledby", "tab-" + state.tab);
     paintStrips();
-    renderFavs();
     document.querySelectorAll("#panel input[type=range]").forEach(paintRange);
   }
   // Filled part of a slider track (WebKit has no ::range-progress).
@@ -421,7 +447,7 @@
     paintRange(el); paintRange($("solidRows"));
   }
 
-  function setTab(tab) { state.tab = tab; $("panel").scrollTop = 0; syncInputs(); draw(); }
+  function setTab(tab) { state.tab = tab; $("panel").scrollTop = 0; syncInputs(); renderFavs(); draw(false); }
 
   function wire() {
     const tabs = [...document.querySelectorAll(".tabs button")];
@@ -463,13 +489,13 @@
       syncInputs(); draw(false);
     });
     document.querySelectorAll('input[name="view"]').forEach((r) => r.addEventListener("change", (e) => { state.view = e.target.value; draw(false); }));
-    $("solidRows").addEventListener("input", (e) => { state.solidRows = +e.target.value; syncScale(); draw(false); });
+    $("solidRows").addEventListener("input", (e) => { state.solidRows = +e.target.value; syncScale(); drawLive(false); });
     $("solidAuto").addEventListener("change", (e) => {
       if (!e.target.checked) state.solidColor = rgbToHex(materialColors(state)[0]);
       state.solidAuto = e.target.checked; syncScale(); draw();
     });
     for (const id of ["solidFade", "solidGrad"]) $(id).addEventListener("change", (e) => { state[id] = e.target.checked; draw(false); });
-    $("solidColor").addEventListener("input", (e) => { state.solidColor = e.target.value; draw(false); });
+    $("solidColor").addEventListener("input", (e) => { state.solidColor = e.target.value; drawLive(false); });
     $("menubar").addEventListener("change", (e) => { state.menubar = e.target.checked; syncScale(); draw(false); });
     $("menubarPx").addEventListener("input", (e) => {
       const v = parseInt(e.target.value, 10);
@@ -477,25 +503,25 @@
     });
     $("mock").addEventListener("change", (e) => { state.mock = e.target.checked; updateClock(); draw(false); });
     document.querySelectorAll('input[name="theme"]').forEach((r) => r.addEventListener("change", (e) => { state.theme = e.target.value; syncInputs(); draw(); }));
-    $("base").addEventListener("input", (e) => { state.base = e.target.value; syncInputs(); draw(); });
+    $("base").addEventListener("input", (e) => { state.base = e.target.value; syncInputs(); drawLive(); });
     $("bottomAuto").addEventListener("change", (e) => {
       if (!e.target.checked) state.bottom = rgbToHex(palette(state).bottomAutoColor);
       state.bottomAuto = e.target.checked; syncInputs(); draw();
     });
-    $("bottom").addEventListener("input", (e) => { state.bottom = e.target.value; draw(false); });
+    $("bottom").addEventListener("input", (e) => { state.bottom = e.target.value; drawLive(false); });
     $("dotAuto").addEventListener("change", (e) => {
       if (!e.target.checked) state.dot = rgbToHex(palette(Object.assign({}, state, { contrast: 100 })).dot);
       state.dotAuto = e.target.checked; syncInputs(); draw();
     });
-    $("dot").addEventListener("input", (e) => { state.dot = e.target.value; draw(); });
+    $("dot").addEventListener("input", (e) => { state.dot = e.target.value; drawLive(); });
     $("size").addEventListener("input", (e) => {
       if (isGrid()) { const o = tileOptions()[+e.target.value]; if (o) { state.tiles = o.n; state.tilesCut = o.cut; $("sizeOut").textContent = o.label; } }
       else { state.size = +e.target.value; $("sizeOut").textContent = sliders.size(state.size); }
-      draw();
+      drawLive();
     });
     Object.keys(sliders).filter((k) => k !== "size").forEach((k) => $(k).addEventListener("input", (e) => {
       state[k] = +e.target.value; $(k + "Out").textContent = sliders[k](state[k]);
-      draw(k !== "grad" && k !== "grain");
+      drawLive(k !== "grad" && k !== "grain");
     }));
     const vary = () => {
       checkpoint();
@@ -732,6 +758,7 @@
   translatePage();
   buildUI();
   syncInputs();
+  renderFavs();
   wire();
   updateClock();
   draw();
