@@ -328,18 +328,20 @@ function materialColors(st, keepOrder = false) {
   return keepOrder ? out.map((c) => mix(c, [255, 255, 255], 0.35)) : lightPalette(out);
 }
 
-// Light theme: dark colours (usually the ground) flip into pale tints of the same hue; mid and
-// light colours keep their lightness, so the accents stay vivid instead of going muddy.
-// The flipped colours only get lighter, not white: the darkest (the ground) lands on a soft
-// mid-light tone of its own hue (L 0.80) and the next ones step down from there, so the
-// wallpaper keeps its colour and the dark shades stay distinguishable.
+// Light theme: the palette's ends swap places and the middle stays. Dark colours (usually the
+// ground) become light tints of their hue — the darkest lands on L 0.86, the next ones step down
+// so they stay distinguishable — and light colours (creams, whites: the accents that pop on a
+// dark ground) become deep inks of their hue, so the light version keeps the dark one's contrast.
+// Mid colours keep their lightness, so the vivid accents stay vivid.
 function lightPalette(cols) {
-  const labs = cols.map(rgbToOklab), lo = Math.min(...labs.map((l) => l[0])), out = [0, 0, 0];
+  const labs = cols.map(rgbToOklab), Ls = labs.map((l) => l[0]), lo = Math.min(...Ls), hi = Math.max(...Ls), out = [0, 0, 0];
+  const smooth = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
   return labs.map(([L, a, b]) => {
-    const w = clamp01((0.56 - L) / 0.16), f = w * w * (3 - 2 * w);
-    const target = Math.max(0.64, 0.80 - 1.1 * (L - lo)), Ln = L + (target - L) * f;
+    const fd = smooth((0.56 - L) / 0.16), fl = smooth((L - 0.72) / 0.14);
+    const toLight = Math.max(0.7, 0.86 - 0.9 * (L - lo)), toDark = Math.min(0.46, 0.3 + 0.9 * (hi - L));
+    const Ln = L + (toLight - L) * fd + (toDark - L) * fl;
     // Lighter colours can't hold as much chroma: shrink it until the colour fits in sRGB.
-    for (let c = 1.2 + 0.3 * f; ; c *= 0.92) {
+    for (let c = 1.2 + 0.3 * fd + 0.6 * fl; ; c *= 0.92) {
       const A = a * c, B = b * c;
       let l = Ln + 0.3963377774 * A + 0.2158037573 * B, m = Ln - 0.1055613458 * A - 0.0638541728 * B, s = Ln - 0.0894841775 * A - 1.2914855480 * B;
       l = l * l * l; m = m * m * m; s = s * s * s;
