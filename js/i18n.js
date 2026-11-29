@@ -71,7 +71,8 @@ const NAMES_EN = {
   lunares: "Polka dots", confeti: "Confetti", destellos: "Sparkles", laberinto: "Maze", meandro: "Meander", terrazo: "Terrazzo",
   // shapes
   bauhaus: "Bauhaus", pastillas: "Pills", bloques: "Blocks", truchet: "Truchet", dianas: "Targets", tejido: "Weave",
-  colcha: "Quilt", abanicos: "Fans",
+  colcha: "Quilt", abanicos: "Fans", petalos: "Petals", azulejo: "Tiles", eclipses: "Eclipses", oleaje: "Swell",
+  cubos: "Cubes", trama: "Line screen",
   // abstract & gradients
   liquido: "Liquid", papel: "Paper", trazos: "Strokes", vitral: "Stained glass", memphis: "Memphis", pulsar: "Pulsar", topografia: "Topographic",
   malla: "Mesh", aurora: "Aurora", orbes: "Orbs", seda: "Silk", horizonte: "Horizon", lineal: "Linear",

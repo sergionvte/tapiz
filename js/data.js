@@ -44,6 +44,7 @@ const SWATCHES = [
 const SHAPES = [
   ["bauhaus", "Bauhaus"], ["pastillas", "Pastillas"], ["bloques", "Bloques"], ["truchet", "Truchet"],
   ["dianas", "Dianas"], ["tejido", "Tejido"], ["colcha", "Colcha"], ["abanicos", "Abanicos"],
+  ["petalos", "Pétalos"], ["azulejo", "Azulejo"], ["eclipses", "Eclipses"], ["oleaje", "Oleaje"], ["cubos", "Cubos"], ["trama", "Trama"],
 ];
 // [id, name, dark colours, light colours]. Index 0 is the ground, then the inks. The light
 // version is designed by hand for each palette: same length, roles and order as the dark one, so a
