@@ -921,8 +921,7 @@
    "id": "horizon",
    "title": "Horizon",
    "themes": [
-    "dark",
-    "light"
+    "dark"
    ],
    "designs": [
     {
