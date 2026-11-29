@@ -1,0 +1,1063 @@
+{
+ "devices": [
+  {
+   "id": "phone",
+   "folder": "Phone",
+   "w": 1320,
+   "h": 2868,
+   "label": "Phone · 1320×2868 (iPhone 16 Pro Max; fits every modern iPhone and Android)"
+  },
+  {
+   "id": "tablet",
+   "folder": "Tablet",
+   "w": 2752,
+   "h": 2752,
+   "label": "Tablet · 2752×2752 (square: iPad in both orientations)"
+  },
+  {
+   "id": "desktop",
+   "folder": "Desktop 16x9",
+   "w": 5120,
+   "h": 2880,
+   "label": "Desktop 16:9 · 5120×2880 (5K; scales to 4K, QHD, Full HD)"
+  },
+  {
+   "id": "macbook",
+   "folder": "MacBook 16x10",
+   "w": 3456,
+   "h": 2234,
+   "label": "MacBook 16:10 · 3456×2234 (MacBook Air / Pro)"
+  }
+ ],
+ "packs": [
+  {
+   "id": "textures",
+   "title": "Textures",
+   "themes": [
+    "dark",
+    "light"
+   ],
+   "designs": [
+    {
+     "name": "Perforated Cobalt",
+     "design": {
+      "style": "pattern",
+      "pattern": "perforado",
+      "base": "#123a7a",
+      "size": 46,
+      "dotSize": 46,
+      "contrast": 100,
+      "grad": 60,
+      "grain": 20,
+      "relief": 70
+     }
+    },
+    {
+     "name": "Honeycomb Teal",
+     "design": {
+      "style": "pattern",
+      "pattern": "panal",
+      "base": "#0d4a4a",
+      "size": 46,
+      "dotSize": 46,
+      "contrast": 100,
+      "grad": 60,
+      "grain": 20,
+      "relief": 70
+     }
+    },
+    {
+     "name": "Rings Amber",
+     "design": {
+      "style": "pattern",
+      "pattern": "anillos",
+      "base": "#6b4310",
+      "size": 46,
+      "dotSize": 46,
+      "contrast": 100,
+      "grad": 60,
+      "grain": 20,
+      "relief": 70
+     }
+    },
+    {
+     "name": "Diamonds Raspberry",
+     "design": {
+      "style": "pattern",
+      "pattern": "rombos",
+      "base": "#5e1638",
+      "size": 46,
+      "dotSize": 46,
+      "contrast": 100,
+      "grad": 60,
+      "grain": 20,
+      "relief": 70
+     }
+    },
+    {
+     "name": "Scales Lavender",
+     "design": {
+      "style": "pattern",
+      "pattern": "escamas",
+      "base": "#4a3a78",
+      "size": 46,
+      "dotSize": 46,
+      "contrast": 100,
+      "grad": 60,
+      "grain": 20,
+      "relief": 70
+     }
+    },
+    {
+     "name": "Waves Emerald",
+     "design": {
+      "style": "pattern",
+      "pattern": "ondas",
+      "base": "#0f4a33",
+      "size": 46,
+      "dotSize": 46,
+      "contrast": 100,
+      "grad": 60,
+      "grain": 20,
+      "relief": 70
+     }
+    },
+    {
+     "name": "Zigzag Terracotta",
+     "design": {
+      "style": "pattern",
+      "pattern": "chevron",
+      "base": "#5c2a1c",
+      "size": 46,
+      "dotSize": 46,
+      "contrast": 100,
+      "grad": 60,
+      "grain": 20,
+      "relief": 70
+     }
+    },
+    {
+     "name": "Hexagons Indigo",
+     "design": {
+      "style": "pattern",
+      "pattern": "hexagonos",
+      "base": "#2a2470",
+      "size": 46,
+      "dotSize": 46,
+      "contrast": 100,
+      "grad": 60,
+      "grain": 20,
+      "relief": 70
+     }
+    },
+    {
+     "name": "Checker Cobalt",
+     "design": {
+      "style": "pattern",
+      "pattern": "damero",
+      "base": "#123a7a",
+      "size": 46,
+      "dotSize": 46,
+      "contrast": 100,
+      "grad": 60,
+      "grain": 20,
+      "relief": 70
+     }
+    },
+    {
+     "name": "Maze Teal",
+     "design": {
+      "style": "pattern",
+      "pattern": "laberinto",
+      "base": "#0d4a4a",
+      "size": 46,
+      "dotSize": 46,
+      "contrast": 100,
+      "grad": 60,
+      "grain": 20,
+      "relief": 70
+     }
+    },
+    {
+     "name": "Meander Amber",
+     "design": {
+      "style": "pattern",
+      "pattern": "meandro",
+      "base": "#6b4310",
+      "size": 46,
+      "dotSize": 46,
+      "contrast": 100,
+      "grad": 60,
+      "grain": 20,
+      "relief": 70
+     }
+    },
+    {
+     "name": "Terrazzo Raspberry",
+     "design": {
+      "style": "pattern",
+      "pattern": "terrazo",
+      "base": "#5e1638",
+      "size": 46,
+      "dotSize": 46,
+      "contrast": 100,
+      "grad": 60,
+      "grain": 20,
+      "relief": 70
+     }
+    }
+   ]
+  },
+  {
+   "id": "bauhaus",
+   "title": "Bauhaus",
+   "themes": [
+    "dark",
+    "light"
+   ],
+   "designs": [
+    {
+     "name": "Coast",
+     "design": {
+      "style": "material",
+      "shape": "bauhaus",
+      "size": 20,
+      "palette": "costa",
+      "seed": 101,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Sunset",
+     "design": {
+      "style": "material",
+      "shape": "bauhaus",
+      "size": 20,
+      "palette": "atardecer",
+      "seed": 138,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Retro",
+     "design": {
+      "style": "material",
+      "shape": "bauhaus",
+      "size": 20,
+      "palette": "retro",
+      "seed": 175,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Ocean",
+     "design": {
+      "style": "material",
+      "shape": "bauhaus",
+      "size": 20,
+      "palette": "oceano",
+      "seed": 212,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Lavender",
+     "design": {
+      "style": "material",
+      "shape": "bauhaus",
+      "size": 20,
+      "palette": "lavanda",
+      "seed": 286,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Mint",
+     "design": {
+      "style": "material",
+      "shape": "bauhaus",
+      "size": 20,
+      "palette": "menta",
+      "seed": 360,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Bauhaus",
+     "design": {
+      "style": "material",
+      "shape": "bauhaus",
+      "size": 20,
+      "palette": "bauhaus",
+      "seed": 434,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Mediterranean",
+     "design": {
+      "style": "material",
+      "shape": "bauhaus",
+      "size": 20,
+      "palette": "mediterraneo",
+      "seed": 545,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Honey",
+     "design": {
+      "style": "material",
+      "shape": "bauhaus",
+      "size": 20,
+      "palette": "miel",
+      "seed": 582,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Pomegranate",
+     "design": {
+      "style": "material",
+      "shape": "bauhaus",
+      "size": 20,
+      "palette": "granada",
+      "seed": 619,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Breeze",
+     "design": {
+      "style": "material",
+      "shape": "bauhaus",
+      "size": 20,
+      "palette": "brisa",
+      "seed": 730,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Clay",
+     "design": {
+      "style": "material",
+      "shape": "bauhaus",
+      "size": 20,
+      "palette": "arcilla",
+      "seed": 1026,
+      "grain": 25
+     }
+    }
+   ]
+  },
+  {
+   "id": "truchet",
+   "title": "Truchet",
+   "themes": [
+    "dark",
+    "light"
+   ],
+   "designs": [
+    {
+     "name": "Coast",
+     "design": {
+      "style": "material",
+      "shape": "truchet",
+      "size": 22,
+      "palette": "costa",
+      "seed": 101,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Retro",
+     "design": {
+      "style": "material",
+      "shape": "truchet",
+      "size": 22,
+      "palette": "retro",
+      "seed": 175,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Ocean",
+     "design": {
+      "style": "material",
+      "shape": "truchet",
+      "size": 22,
+      "palette": "oceano",
+      "seed": 212,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Neon",
+     "design": {
+      "style": "material",
+      "shape": "truchet",
+      "size": 22,
+      "palette": "neon",
+      "seed": 323,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Bauhaus",
+     "design": {
+      "style": "material",
+      "shape": "truchet",
+      "size": 22,
+      "palette": "bauhaus",
+      "seed": 434,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Aurora",
+     "design": {
+      "style": "material",
+      "shape": "truchet",
+      "size": 22,
+      "palette": "aurora",
+      "seed": 471,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Sorbet",
+     "design": {
+      "style": "material",
+      "shape": "truchet",
+      "size": 22,
+      "palette": "sorbete",
+      "seed": 508,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Honey",
+     "design": {
+      "style": "material",
+      "shape": "truchet",
+      "size": 22,
+      "palette": "miel",
+      "seed": 582,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Pomegranate",
+     "design": {
+      "style": "material",
+      "shape": "truchet",
+      "size": 22,
+      "palette": "granada",
+      "seed": 619,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Breeze",
+     "design": {
+      "style": "material",
+      "shape": "truchet",
+      "size": 22,
+      "palette": "brisa",
+      "seed": 730,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Ultraviolet",
+     "design": {
+      "style": "material",
+      "shape": "truchet",
+      "size": 22,
+      "palette": "ultravioleta",
+      "seed": 804,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Citrus",
+     "design": {
+      "style": "material",
+      "shape": "truchet",
+      "size": 22,
+      "palette": "citrico",
+      "seed": 841,
+      "grain": 25
+     }
+    }
+   ]
+  },
+  {
+   "id": "liquid",
+   "title": "Liquid",
+   "themes": [
+    "dark",
+    "light"
+   ],
+   "designs": [
+    {
+     "name": "Sunset",
+     "design": {
+      "style": "abstract",
+      "abstract": "liquido",
+      "layers": 6,
+      "palette": "atardecer",
+      "seed": 138,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Ocean",
+     "design": {
+      "style": "abstract",
+      "abstract": "liquido",
+      "layers": 6,
+      "palette": "oceano",
+      "seed": 212,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Lavender",
+     "design": {
+      "style": "abstract",
+      "abstract": "liquido",
+      "layers": 6,
+      "palette": "lavanda",
+      "seed": 286,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Neon",
+     "design": {
+      "style": "abstract",
+      "abstract": "liquido",
+      "layers": 6,
+      "palette": "neon",
+      "seed": 323,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Mint",
+     "design": {
+      "style": "abstract",
+      "abstract": "liquido",
+      "layers": 6,
+      "palette": "menta",
+      "seed": 360,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Sand",
+     "design": {
+      "style": "abstract",
+      "abstract": "liquido",
+      "layers": 6,
+      "palette": "arena",
+      "seed": 397,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Honey",
+     "design": {
+      "style": "abstract",
+      "abstract": "liquido",
+      "layers": 6,
+      "palette": "miel",
+      "seed": 582,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Graphite",
+     "design": {
+      "style": "abstract",
+      "abstract": "liquido",
+      "layers": 6,
+      "palette": "grafito",
+      "seed": 693,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Breeze",
+     "design": {
+      "style": "abstract",
+      "abstract": "liquido",
+      "layers": 6,
+      "palette": "brisa",
+      "seed": 730,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Ultraviolet",
+     "design": {
+      "style": "abstract",
+      "abstract": "liquido",
+      "layers": 6,
+      "palette": "ultravioleta",
+      "seed": 804,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Lime",
+     "design": {
+      "style": "abstract",
+      "abstract": "liquido",
+      "layers": 6,
+      "palette": "lima",
+      "seed": 952,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Ice",
+     "design": {
+      "style": "abstract",
+      "abstract": "liquido",
+      "layers": 6,
+      "palette": "hielo",
+      "seed": 1063,
+      "grain": 25
+     }
+    }
+   ]
+  },
+  {
+   "id": "topographic",
+   "title": "Topographic",
+   "themes": [
+    "dark",
+    "light"
+   ],
+   "designs": [
+    {
+     "name": "Coast",
+     "design": {
+      "style": "abstract",
+      "abstract": "topografia",
+      "layers": 6,
+      "palette": "costa",
+      "seed": 101,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Ocean",
+     "design": {
+      "style": "abstract",
+      "abstract": "topografia",
+      "layers": 6,
+      "palette": "oceano",
+      "seed": 212,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Lavender",
+     "design": {
+      "style": "abstract",
+      "abstract": "topografia",
+      "layers": 6,
+      "palette": "lavanda",
+      "seed": 286,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Neon",
+     "design": {
+      "style": "abstract",
+      "abstract": "topografia",
+      "layers": 6,
+      "palette": "neon",
+      "seed": 323,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Mint",
+     "design": {
+      "style": "abstract",
+      "abstract": "topografia",
+      "layers": 6,
+      "palette": "menta",
+      "seed": 360,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Honey",
+     "design": {
+      "style": "abstract",
+      "abstract": "topografia",
+      "layers": 6,
+      "palette": "miel",
+      "seed": 582,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Breeze",
+     "design": {
+      "style": "abstract",
+      "abstract": "topografia",
+      "layers": 6,
+      "palette": "brisa",
+      "seed": 730,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Peach",
+     "design": {
+      "style": "abstract",
+      "abstract": "topografia",
+      "layers": 6,
+      "palette": "melocoton",
+      "seed": 767,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Ultraviolet",
+     "design": {
+      "style": "abstract",
+      "abstract": "topografia",
+      "layers": 6,
+      "palette": "ultravioleta",
+      "seed": 804,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Lime",
+     "design": {
+      "style": "abstract",
+      "abstract": "topografia",
+      "layers": 6,
+      "palette": "lima",
+      "seed": 952,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Cherry",
+     "design": {
+      "style": "abstract",
+      "abstract": "topografia",
+      "layers": 6,
+      "palette": "cereza",
+      "seed": 989,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Clay",
+     "design": {
+      "style": "abstract",
+      "abstract": "topografia",
+      "layers": 6,
+      "palette": "arcilla",
+      "seed": 1026,
+      "grain": 25
+     }
+    }
+   ]
+  },
+  {
+   "id": "aurora",
+   "title": "Aurora",
+   "themes": [
+    "dark"
+   ],
+   "designs": [
+    {
+     "name": "Ocean",
+     "design": {
+      "style": "gradient",
+      "gradient": "aurora",
+      "layers": 6,
+      "palette": "oceano",
+      "seed": 212,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Lavender",
+     "design": {
+      "style": "gradient",
+      "gradient": "aurora",
+      "layers": 6,
+      "palette": "lavanda",
+      "seed": 286,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Neon",
+     "design": {
+      "style": "gradient",
+      "gradient": "aurora",
+      "layers": 6,
+      "palette": "neon",
+      "seed": 323,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Mint",
+     "design": {
+      "style": "gradient",
+      "gradient": "aurora",
+      "layers": 6,
+      "palette": "menta",
+      "seed": 360,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Aurora",
+     "design": {
+      "style": "gradient",
+      "gradient": "aurora",
+      "layers": 6,
+      "palette": "aurora",
+      "seed": 471,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Honey",
+     "design": {
+      "style": "gradient",
+      "gradient": "aurora",
+      "layers": 6,
+      "palette": "miel",
+      "seed": 582,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Pomegranate",
+     "design": {
+      "style": "gradient",
+      "gradient": "aurora",
+      "layers": 6,
+      "palette": "granada",
+      "seed": 619,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Breeze",
+     "design": {
+      "style": "gradient",
+      "gradient": "aurora",
+      "layers": 6,
+      "palette": "brisa",
+      "seed": 730,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Ultraviolet",
+     "design": {
+      "style": "gradient",
+      "gradient": "aurora",
+      "layers": 6,
+      "palette": "ultravioleta",
+      "seed": 804,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Citrus",
+     "design": {
+      "style": "gradient",
+      "gradient": "aurora",
+      "layers": 6,
+      "palette": "citrico",
+      "seed": 841,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Cherry",
+     "design": {
+      "style": "gradient",
+      "gradient": "aurora",
+      "layers": 6,
+      "palette": "cereza",
+      "seed": 989,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Vaporwave",
+     "design": {
+      "style": "gradient",
+      "gradient": "aurora",
+      "layers": 6,
+      "palette": "vaporwave",
+      "seed": 1100,
+      "grain": 25
+     }
+    }
+   ]
+  },
+  {
+   "id": "horizon",
+   "title": "Horizon",
+   "themes": [
+    "dark",
+    "light"
+   ],
+   "designs": [
+    {
+     "name": "Coast",
+     "design": {
+      "style": "gradient",
+      "gradient": "horizonte",
+      "layers": 6,
+      "palette": "costa",
+      "seed": 101,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Sunset",
+     "design": {
+      "style": "gradient",
+      "gradient": "horizonte",
+      "layers": 6,
+      "palette": "atardecer",
+      "seed": 138,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Retro",
+     "design": {
+      "style": "gradient",
+      "gradient": "horizonte",
+      "layers": 6,
+      "palette": "retro",
+      "seed": 175,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Ocean",
+     "design": {
+      "style": "gradient",
+      "gradient": "horizonte",
+      "layers": 6,
+      "palette": "oceano",
+      "seed": 212,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Lavender",
+     "design": {
+      "style": "gradient",
+      "gradient": "horizonte",
+      "layers": 6,
+      "palette": "lavanda",
+      "seed": 286,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Neon",
+     "design": {
+      "style": "gradient",
+      "gradient": "horizonte",
+      "layers": 6,
+      "palette": "neon",
+      "seed": 323,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Sorbet",
+     "design": {
+      "style": "gradient",
+      "gradient": "horizonte",
+      "layers": 6,
+      "palette": "sorbete",
+      "seed": 508,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Honey",
+     "design": {
+      "style": "gradient",
+      "gradient": "horizonte",
+      "layers": 6,
+      "palette": "miel",
+      "seed": 582,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Tropical",
+     "design": {
+      "style": "gradient",
+      "gradient": "horizonte",
+      "layers": 6,
+      "palette": "tropical",
+      "seed": 656,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Breeze",
+     "design": {
+      "style": "gradient",
+      "gradient": "horizonte",
+      "layers": 6,
+      "palette": "brisa",
+      "seed": 730,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Ultraviolet",
+     "design": {
+      "style": "gradient",
+      "gradient": "horizonte",
+      "layers": 6,
+      "palette": "ultravioleta",
+      "seed": 804,
+      "grain": 25
+     }
+    },
+    {
+     "name": "Vaporwave",
+     "design": {
+      "style": "gradient",
+      "gradient": "horizonte",
+      "layers": 6,
+      "palette": "vaporwave",
+      "seed": 1100,
+      "grain": 25
+     }
+    }
+   ]
+  }
+ ]
+}
