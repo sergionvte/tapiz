@@ -544,6 +544,159 @@ function renderMaterial(canvas, st, view) {
       });
       break;
     }
+    case "petalos": {
+      // Mid-century petals: four-petal flowers on every other grid vertex, their petals meeting
+      // tip to tip at the tile centres, and a small dot on the remaining vertices. Colours come
+      // from a random stream per vertex, so a flower stays whole across the four tiles it spans.
+      const L = g * Math.SQRT1_2 * 0.93, s = L * 0.28, dd = (L * L / 4 - s * s) / (2 * s), R = s + dd;
+      const vr = (x, y) => mulberry32(st.seed * 7907 + x * 15731 + y * 789221);
+      const petal = (px, py, a) => {
+        ctx.save(); ctx.translate(px, py); ctx.rotate(a); ctx.beginPath();
+        ctx.arc(L / 2, dd, R, Math.atan2(-dd, -L / 2), Math.atan2(-dd, L / 2));
+        ctx.arc(L / 2, -dd, R, Math.atan2(dd, L / 2), Math.atan2(dd, -L / 2));
+        ctx.closePath(); ctx.fill(); ctx.restore();
+      };
+      eachCell((x, y, r, i, j) => {
+        for (let q = 0; q < 4; q++) {
+          const cx = q & 1, cy = q >> 1, vx = i + cx, vy = j + cy, px = cx * g, py = cy * g, f = vr(vx, vy);
+          if ((((vx + vy) % 2) + 2) % 2 === 0) {
+            if (f() < 0.12) continue; // the odd missing flower lets the ground breathe
+            const p = pick(f), c = pick(f, p);
+            ctx.fillStyle = css(p); petal(px, py, Math.atan2(g / 2 - py, g / 2 - px));
+            ctx.beginPath(); ctx.arc(px, py, g * 0.1, 0, TAU); ctx.fillStyle = css(c); ctx.fill();
+          } else {
+            ctx.beginPath(); ctx.arc(px, py, g * 0.055, 0, TAU); ctx.fillStyle = css(pick(f)); ctx.fill();
+          }
+        }
+      });
+      break;
+    }
+    case "azulejo": {
+      // Glazed tiles: eight-point stars (two squares, one turned 45°) in two inks laid as a
+      // checkerboard, each with a smaller star inside, and a small diamond where four tiles meet. A few
+      // tiles swap their two colours, the way a hand-laid floor has its odd tile.
+      const Ro = g * 0.43, Ri = Ro * 0.7654, A = pick(rng), B = pick(rng, A), D = pick(rng, B);
+      eachCell((x, y, r, i, j) => {
+        let sc = (i + j) % 2 ? B : A, bc = pick(r, sc);
+        if (r() < 0.12) [sc, bc] = [bc, sc];
+        ctx.beginPath();
+        for (let v = 0; v < 16; v++) { const a = v * Math.PI / 8 - Math.PI / 2, rr = v % 2 ? Ri : Ro; ctx.lineTo(g / 2 + Math.cos(a) * rr, g / 2 + Math.sin(a) * rr); }
+        ctx.closePath(); ctx.fillStyle = css(sc); ctx.fill();
+        ctx.beginPath(); // a smaller star turned 22.5° inside, and a ground-coloured centre
+        for (let v = 0; v < 16; v++) { const a = v * Math.PI / 8 - Math.PI / 2 + Math.PI / 8, rr = (v % 2 ? Ri : Ro) * 0.5; ctx.lineTo(g / 2 + Math.cos(a) * rr, g / 2 + Math.sin(a) * rr); }
+        ctx.closePath(); ctx.fillStyle = css(bc); ctx.fill();
+        ctx.beginPath(); ctx.arc(g / 2, g / 2, g * 0.06, 0, TAU); ctx.fillStyle = css(cols[0]); ctx.fill();
+        ctx.beginPath(); ctx.fillStyle = css(D);
+        for (let q = 0; q < 4; q++) {
+          const cx = (q & 1) * g, cy = (q >> 1) * g, d = g * 0.13;
+          ctx.moveTo(cx, cy - d); ctx.lineTo(cx + d, cy); ctx.lineTo(cx, cy + d); ctx.lineTo(cx - d, cy); ctx.closePath();
+        }
+        ctx.fill();
+      });
+      break;
+    }
+    case "eclipses": {
+      // Chains of overlapping discs: each row alternates two inks and every overlap takes a third,
+      // as if two inks were overprinted. Alternate rows shift half a step, with ground between.
+      const R = S * 5, dx = R * 1.5, dy = R * 2.75, rows = Math.ceil(H / dy) + 1, y0 = (H - (rows - 1) * dy) / 2;
+      const nx = Math.ceil(W / dx) + 2, x0 = (W - (nx - 1) * dx) / 2;
+      const disc = (x, y) => { ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); };
+      for (let row = 0; row < rows; row++) {
+        const r = mulberry32(st.seed * 613 + row * 7919), y = y0 + row * dy, sh = row % 2 ? dx / 2 : 0;
+        const a = pick(r), b = pick(r, a);
+        let lc, t = 0; do { lc = pick(r, a); } while (lc === b && ++t < 8);
+        for (let q = -1; q < nx; q++) {
+          const x = x0 + sh + q * dx;
+          disc(x, y); ctx.fillStyle = css(q % 2 ? b : a); ctx.fill();
+          if (q > -1) { ctx.save(); disc(x, y); ctx.clip(); disc(x - dx, y); ctx.fillStyle = css(lc); ctx.fill(); ctx.restore(); }
+        }
+      }
+      break;
+    }
+    case "oleaje": {
+      // Screen-printed swell: sets of parallel wavy bands in successive inks, separated by ground.
+      // Every set shares the wavelength and phase but has its own amplitude, so the rhythm swells
+      // and calms down the screen; gaps grow with the amplitude change, so sets never collide.
+      const t = S * 1.15, lam = S * 26, ph = rng() * TAU, step = Math.max(1, lam / 72);
+      const wave = (x) => Math.sin(x / lam * TAU + ph);
+      let y = -t * 2, A0 = S * (0.6 + rng() * 2.6);
+      while (y < H + t * 2 + S * 4) {
+        const n = 2 + Math.floor(rng() * 3), A = A0, start = Math.floor(rng() * inks.length);
+        for (let b = 0; b < n; b++) {
+          const ya = y + b * t, yb = ya + t * 0.86;
+          ctx.beginPath(); ctx.moveTo(-step, ya + A * wave(-step));
+          for (let x = 0; x <= W + step; x += step) ctx.lineTo(x, ya + A * wave(x));
+          for (let x = Math.ceil((W + step) / step) * step; x >= -step; x -= step) ctx.lineTo(x, yb + A * wave(x));
+          ctx.closePath(); ctx.fillStyle = css(inks[(start + b) % inks.length]); ctx.fill();
+        }
+        const A1 = S * (0.6 + rng() * 2.6);
+        y += n * t + t * 1.6 + Math.abs(A1 - A); A0 = A1;
+      }
+      break;
+    }
+    case "cubos": {
+      // Isometric blocks: a calm tone-on-tone field of cubes (ground and its nearest tone), with
+      // a few cubes picked out in three inks. Faces take inks by their rank in the dark palette,
+      // so each face keeps its colour role when the theme flips.
+      const a = S * 3.4, w = a * Math.sqrt(3), hs = a * 1.5, c30 = w / 2;
+      const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      const ref = st.theme === "light" ? materialColors(Object.assign({}, st, { theme: "dark" })) : cols;
+      const rank = ref.map((_, i) => i).filter((i) => i > 0).sort((p, q) => lum(ref[p]) - lum(ref[q])).map((i) => cols[i]);
+      // The tone field uses the ink nearest the ground in the dark palette (usually index 1).
+      const ti = ref.reduce((m, c, i) => (i > 0 && Math.abs(lum(c) - lum(ref[0])) < Math.abs(lum(ref[m]) - lum(ref[0])) ? i : m), Math.min(1, N - 1));
+      const tone = [cols[0], mix(cols[0], cols[ti], 0.5), cols[ti]];
+      const face = (cx, cy, pts, c) => { ctx.beginPath(); ctx.moveTo(cx, cy); for (const [px, py] of pts) ctx.lineTo(cx + px, cy + py); ctx.closePath(); ctx.fillStyle = css(c); ctx.fill(); };
+      for (let row = -1; row * hs < H + a; row++) {
+        for (let col = -1; col * w < W + w; col++) {
+          const r = mulberry32((st.seed * 271) ^ Math.imul(row, 0x9e3779b1) ^ Math.imul(col, 0x85ebca6b)); // decorrelated per cube
+          const cx = col * w + (row & 1 ? c30 : 0), cy = row * hs;
+          let f = tone;
+          if (rank.length >= 3 && r() < 0.16) { const s0 = Math.floor(r() * (rank.length - 2)); f = [rank[s0 + 2], rank[s0 + 1], rank[s0]]; }
+          // Faces overlap their neighbours by half a pixel's worth so no seam shows.
+          const e = 0.5 / k;
+          face(cx, cy, [[-c30 - e, -a / 2 - e], [0, -a - e], [c30 + e, -a / 2 - e]], f[0]);   // top
+          face(cx, cy, [[0, a + e], [-c30 - e, a / 2 + e], [-c30 - e, -a / 2]], f[1]);         // left
+          face(cx, cy, [[c30 + e, -a / 2], [c30 + e, a / 2 + e], [0, a + e]], f[2]);          // right
+        }
+      }
+      break;
+    }
+    case "trama": {
+      // Op-art line screen: thin horizontal rules in a quiet ink, and two or three discs
+      // drawn only by thickening the rules inside them (in a bold ink), so the discs emerge from
+      // the screen. Where discs overlap, the rules take a third ink, like overprinted screens.
+      const p = S * 1.3, lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      const ref = st.theme === "light" ? materialColors(Object.assign({}, st, { theme: "dark" })) : cols;
+      // Quiet rules: the ink nearest the ground in the dark palette (by role, as in Cubos).
+      const qi = ref.reduce((m, c, i) => (i > 0 && Math.abs(lum(c) - lum(ref[0])) < Math.abs(lum(ref[m]) - lum(ref[0])) ? i : m), Math.min(1, N - 1));
+      const quiet = cols[qi], M = Math.min(W, H), discs = [];
+      // A big disc, a second one overlapping it on purpose, and sometimes a small one far away.
+      const R1 = M * (0.34 + rng() * 0.1), d1 = { x: W * (0.25 + rng() * 0.5), y: H * (0.3 + rng() * 0.4), R: R1, c: pick(rng, quiet) };
+      const R2 = M * (0.2 + rng() * 0.1), a2 = rng() * TAU, o2 = (R1 + R2) * (0.55 + rng() * 0.2);
+      discs.push(d1, { x: Math.max(0, Math.min(W, d1.x + Math.cos(a2) * o2)), y: Math.max(0, Math.min(H, d1.y + Math.sin(a2) * o2)), R: R2, c: pick(rng, d1.c) });
+      if (rng() < 0.6) {
+        let best = null, bd = -1;
+        for (let q = 0; q < 6; q++) {
+          const x = W * (0.1 + rng() * 0.8), y = H * (0.1 + rng() * 0.8), d = Math.min(...discs.map((e) => Math.hypot(x - e.x, y - e.y) - e.R));
+          if (d > bd) { bd = d; best = { x, y }; }
+        }
+        discs.push({ x: best.x, y: best.y, R: M * (0.08 + rng() * 0.06), c: pick(rng, quiet) });
+      }
+      // Rules snap to whole canvas pixels, so they stay crisp and don't shimmer in small previews.
+      const snap = (v) => Math.round((v - oy) * k) / k + oy, y0 = ((H / 2) % p) - p;
+      const rules = (t) => { const tt = Math.max(1, Math.round(t * k)) / k; ctx.beginPath(); for (let y = y0; y < H + p; y += p) ctx.rect(-1, snap(y + (p - t) / 2), W + 2, tt); };
+      const clipDisc = (d) => { ctx.beginPath(); ctx.arc(d.x, d.y, d.R, 0, TAU); ctx.clip(); };
+      ctx.fillStyle = css(quiet); rules(p * 0.16); ctx.fill();
+      discs.forEach((d, q) => {
+        ctx.save(); clipDisc(d); ctx.fillStyle = css(cols[0]); rules(p * 0.9); ctx.fill(); // clear the quiet rules
+        ctx.fillStyle = css(d.c); rules(p * 0.56); ctx.fill(); ctx.restore();
+        for (let e = 0; e < q; e++) { // overlap with an earlier disc: a third ink
+          let c, t = 0; do { c = pick(rng, d.c); } while (c === discs[e].c && ++t < 8);
+          ctx.save(); clipDisc(d); clipDisc(discs[e]); ctx.fillStyle = css(c); rules(p * 0.56); ctx.fill(); ctx.restore();
+        }
+      });
+      break;
+    }
     default: { // bauhaus: each tile gets a background and one geometric motif
       eachCell((x, y, r) => {
         const bg = pick(r), fg = pick(r, bg), m = Math.floor(r() * 6), rot = Math.floor(r() * 4);
