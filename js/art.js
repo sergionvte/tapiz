@@ -55,8 +55,7 @@ function renderArt(canvas, st, view) {
   const { W, H } = view, k = view.k ?? 1, ox = view.ox ?? 0, oy = view.oy ?? 0;
   const ctx = canvas.getContext("2d");
   const id = st.style === "abstract" ? st.abstract : st.gradient;
-  // Memphis and Topográfico build their own light look from the palette's original order.
-  const cols = materialColors(st, id === "memphis" || id === "topografia"), N = cols.length;
+  const cols = materialColors(st), N = cols.length;
   const css = (c, a = 1) => `rgba(${c.map((v) => v.toFixed(1)).join(",")},${a})`;
   const u = Math.min(W, H) / 1080, S = st.size * u;
   const rng = mulberry32(st.seed * 7919 + 101);
@@ -107,7 +106,7 @@ function renderArt(canvas, st, view) {
           out[1] = linToSrgb(sg + (1 - sg) * (1 - Math.exp(-g * 1.5)));
           out[2] = linToSrgb(sb + (1 - sb) * (1 - Math.exp(-b * 1.5)));
         } else { // a pale sky can't take more light: the curtains tint it like ink instead
-          const a = 1 - Math.exp(-tot * 1.3), d = tot > 1e-6 ? 1 / tot : 0;
+          const a = 1 - Math.exp(-tot * 2.4), d = tot > 1e-6 ? 1 / tot : 0;
           out[0] = linToSrgb(sr + (r * d - sr) * a); out[1] = linToSrgb(sg + (g * d - sg) * a); out[2] = linToSrgb(sb + (b * d - sb) * a);
         }
       });
@@ -117,7 +116,7 @@ function renderArt(canvas, st, view) {
     case "orbes": {
       // Soft out-of-focus orbs blended normally (no additive burn).
       toWall();
-      const bg = dark ? mix(cols[0], [0, 0, 0], 0.25) : mix(cols[N - 1], [255, 255, 255], 0.4);
+      const bg = dark ? mix(cols[0], [0, 0, 0], 0.25) : cols[0];
       ctx.fillStyle = css(bg); ctx.fillRect(0, 0, W, H);
       const count = 8 + Math.floor(rng() * 5);
       for (let i = 0; i < count; i++) {
@@ -146,8 +145,9 @@ function renderArt(canvas, st, view) {
     }
 
     case "horizonte": {
-      // Sky gradient with a sun glow, and layered hills in silhouette.
-      const lut = makeLut(dark ? cols : cols.slice().reverse()), sx = W * (0.2 + rng() * 0.6), sy = H * (0.56 + rng() * 0.08), R = S * 26;
+      // Sky gradient with a sun glow, and layered hills in silhouette. The palette runs in the same
+      // order in both themes, so every band keeps its colour role when the theme flips.
+      const lut = makeLut(cols), sx = W * (0.2 + rng() * 0.6), sy = H * (0.56 + rng() * 0.08), R = S * 26;
       pixels(ctx, canvas, view, (X, Y, out) => {
         const d2 = ((X - sx) ** 2 + (Y - sy) ** 2) / (R * R);
         lut(clamp01(Math.pow(Y / H, 0.85) * 0.78 + 0.32 * Math.exp(-d2) + 0.12 * Math.exp(-d2 / 9)), out);
@@ -259,9 +259,13 @@ function renderArt(canvas, st, view) {
     case "memphis": {
       // 80s Memphis confetti: squiggles, rings, dots and triangles on a calm ground.
       toWall();
+      // Inks are ranked by the dark palette's luminance in both themes, so every shape keeps its
+      // colour role when the theme flips. The ground is the darkest colour, or the lightest in light.
       const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-      const order = cols.slice().sort((a, b) => lum(a) - lum(b));
-      const ground = dark ? order[0] : order[order.length - 1], memInks = order.filter((c) => c !== ground);
+      const ref = dark ? cols : materialColors(Object.assign({}, st, { theme: "dark" }));
+      const rank = ref.map((_, i) => i).sort((a, b) => lum(ref[a]) - lum(ref[b]));
+      const gi = dark ? rank[0] : cols.reduce((m, c, i) => (lum(c) > lum(cols[m]) ? i : m), 0);
+      const ground = cols[gi], memInks = rank.filter((i) => i !== gi).map((i) => cols[i]);
       ctx.fillStyle = css(ground); ctx.fillRect(0, 0, W, H);
       const g = S * 8;
       ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -315,12 +319,11 @@ function renderArt(canvas, st, view) {
       const LV = 8 + 0.34 * (st.topoLines ?? 50), e = 0.0015, IDX = 5; // contour levels per unit of height
       const wm = 0.35 + 0.033 * (st.topoWidth ?? 40), shade = (st.topoShade ?? 70) / 100;
       const height = (x, y) => { const q = fw(x * 0.55, y * 0.55); return f1(x + 0.9 * q + 2.3, y - 0.7 * q + 3.7); };
-      const accent = dark ? cols[N - 1] : cols[Math.min(N - 1, Math.floor(N / 2))];
-      // Background: deep base colour, glowing towards mid-palette on the high ground.
+      const accent = cols[N - 1];
+      // Background: the ground colour, turning towards mid-palette on the high ground (a glow in the
+      // dark theme, a deeper tint in the light one); both themes read the palette the same way.
       const bgT = (h, light) => { const v = clamp01((h + 0.35) / 0.95); const g = v * v * (3 - 2 * v);
         return clamp01(0.02 + shade * (0.46 * g + 0.05 * light) + (1 - shade) * 0.12); };
-      // Light theme: the same map printed on paper — a pale wash of the terrain, darker lines.
-      const paper = (c) => { if (!dark) { c[0] += (255 - c[0]) * 0.8; c[1] += (255 - c[1]) * 0.8; c[2] += (255 - c[2]) * 0.8; } return c; };
       const lw = Math.max(0.5, 0.8 * wm * u * k), lwi = Math.max(0.7, 1.3 * wm * u * k); // line widths in canvas px
       const la = rng() * Math.PI * 2, lx = Math.cos(la), ly = Math.sin(la);
       const bg = [0, 0, 0], lc = [0, 0, 0];
@@ -329,7 +332,7 @@ function renderArt(canvas, st, view) {
         const gx = (height(x + e, y) - h) / e, gy = (height(x, y + e) - h) / e;
         const light = Math.max(-1, Math.min(1, (gx * lx + gy * ly) * 0.25));
         const t0 = bgT(h, light);
-        paper(lut(t0, bg) || bg);
+        lut(t0, bg);
         // Distance to the nearest contour, in canvas pixels (level spacing / gradient).
         const f = (h + 1) * LV, lvl = Math.round(f), g = LV * Math.hypot(gx, gy) * sc / k;
         const dpx = Math.abs(f - lvl) / Math.max(g, 1e-9);
@@ -337,8 +340,7 @@ function renderArt(canvas, st, view) {
         const cov = clamp01(half + 0.5 - dpx) * (index ? 0.78 : dark ? 0.7 : 0.85);
         if (cov > 0) {
           if (index) { lc[0] = accent[0]; lc[1] = accent[1]; lc[2] = accent[2]; }
-          else if (dark) lut(clamp01(t0 + 0.42), lc);
-          else { lut(clamp01(t0 * 0.5), lc); lc[0] *= 0.55; lc[1] *= 0.55; lc[2] *= 0.55; } // ink on paper
+          else lut(clamp01(t0 + 0.42), lc);
           out[0] = bg[0] + (lc[0] - bg[0]) * cov; out[1] = bg[1] + (lc[1] - bg[1]) * cov; out[2] = bg[2] + (lc[2] - bg[2]) * cov;
         } else { out[0] = bg[0]; out[1] = bg[1]; out[2] = bg[2]; }
       });
