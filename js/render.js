@@ -330,12 +330,16 @@ function materialColors(st, keepOrder = false) {
 
 // Light theme: dark colours (usually the ground) flip into pale tints of the same hue; mid and
 // light colours keep their lightness, so the accents stay vivid instead of going muddy.
+// The flipped colours are spread over a ladder of tints (the darkest becomes a tinted paper at
+// L 0.95, the next ones step down to pastel mid-tones) so they don't all collapse into one white,
+// and they keep extra chroma so the ground reads as coloured paper rather than blank white.
 function lightPalette(cols) {
   const labs = cols.map(rgbToOklab), lo = Math.min(...labs.map((l) => l[0])), out = [0, 0, 0];
   return labs.map(([L, a, b]) => {
-    const w = clamp01((0.56 - L) / 0.16), f = w * w * (3 - 2 * w), Ln = L + (0.97 - 0.4 * (L - lo) - L) * f;
+    const w = clamp01((0.56 - L) / 0.16), f = w * w * (3 - 2 * w);
+    const target = Math.max(0.76, 0.95 - 1.25 * (L - lo)), Ln = L + (target - L) * f;
     // Pale colours can't hold much chroma: shrink it until the colour fits in sRGB.
-    for (let c = 1.15; ; c *= 0.92) {
+    for (let c = 1.15 + 0.75 * f; ; c *= 0.92) {
       const A = a * c, B = b * c;
       let l = Ln + 0.3963377774 * A + 0.2158037573 * B, m = Ln - 0.1055613458 * A - 0.0638541728 * B, s = Ln - 0.0894841775 * A - 1.2914855480 * B;
       l = l * l * l; m = m * m * m; s = s * s * s;
