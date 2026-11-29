@@ -146,6 +146,13 @@ svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; s
 .group legend { float: left; width: 100%; padding: 0; margin-bottom: 2px; font-size: 12px; line-height: 16px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; color: var(--muted); }
 .group legend + * { clear: both; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* Standalone actions take the full width; button groups go two per row, .wide spans both. */
+.stack { display: grid; gap: 6px; }
+.stack > button { width: 100%; }
+.btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.btns > .wide { grid-column: 1 / -1; }
+.btns > button { min-width: 0; white-space: normal; text-align: center; line-height: 1.2; }
+#favAdd svg { width: 18px; height: 18px; }
 .hint { font-size: 13px; line-height: 18px; color: var(--subtle); margin: 0; }
 .hint.warn { color: var(--fg); }
 label { font-size: 14px; }
