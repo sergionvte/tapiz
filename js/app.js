@@ -133,7 +133,8 @@
     let bw, bh;
     if (PHONE_MQ.matches) {
       // Compact preview so the controls stay on screen; the expand button gives it most of the height.
-      const maxH = bigPreview ? Math.max(260, innerHeight * 0.52) : Math.min(340, Math.max(170, innerHeight * 0.30));
+      const maxH = bigPreview ? Math.max(260, innerHeight * 0.52)
+        : innerWidth >= 600 ? Math.min(520, innerHeight * 0.38) : Math.min(340, Math.max(170, innerHeight * 0.30));
       viewport.style.height = Math.round(Math.min(maxH, viewport.clientWidth * h / w + pad)) + "px";
       const box = viewport.getBoundingClientRect();
       bw = box.width; bh = box.height;
