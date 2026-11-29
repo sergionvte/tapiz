@@ -76,7 +76,8 @@ function gridHtml(pack, kind) {
   const ds = pack.designs;
   if (kind === "phones") {
     const cells = ds.map((d) => `<div class="phone" style="position:relative;width:100%;padding:4px;border-radius:22px"><img src="${img(pack, "Phone", d, "dark")}" style="border-radius:18px"></div>`).join("");
-    return `<div style="position:absolute;inset:0;padding:40px 46px;display:grid;grid-template-columns:repeat(${Math.ceil(ds.length / 2)},1fr);gap:22px 18px;align-content:center">${cells}</div>`;
+    // Two rows of phones (≈2.17:1) must fit in 720 px: fixed 138 px columns.
+    return `<div style="position:absolute;inset:0;display:grid;grid-template-columns:repeat(${Math.ceil(ds.length / 2)},138px);gap:24px 22px;align-content:center;justify-content:center">${cells}</div>`;
   }
   if (kind === "desktops") {
     const cells = ds.map((d) => `<img src="${img(pack, "Desktop 16x9", d, "dark")}" style="width:100%;display:block;border-radius:8px;box-shadow:0 0 0 1px rgba(255,255,255,.08)">`).join("");
