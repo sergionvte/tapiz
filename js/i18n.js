@@ -23,8 +23,6 @@ const STR = {
   flat: ["plano", "flat"],
   plain: ["liso", "plain"],
   variation: [(n) => `Variación n.º ${n}`, (n) => `Variation #${n}`],
-  other: ["Otro", "Another"],
-  vary: ["Variar", "Vary"],
   otherTitle: ["Combinación aleatoria de patrón", "Random pattern combination"],
   varyTitle: ["Genera otra versión del mismo diseño", "Generate another version of this design"],
   menuManual: ["px (a mano)", "px (manual)"],
@@ -54,6 +52,10 @@ const STR = {
             (f) => `Downloaded: ${f}. Add it in System Settings › Wallpaper › Add Photo and choose “Automatic”.`],
   pairGenerating: [(w, h) => `Generando las dos versiones a ${w} × ${h} px…`, (w, h) => `Generating both versions at ${w} × ${h} px…`],
   pairDone: ["Listo: claro y oscuro guardados.", "Done: light and dark saved."],
+  randomized: ["Diseño aleatorio.", "Random design."],
+  undone: ["Cambio deshecho.", "Change undone."],
+  enlarge: ["Ampliar vista previa", "Enlarge preview"],
+  shrink: ["Reducir vista previa", "Shrink preview"],
   dynFail: ["Este navegador no pudo codificar el HEIC. Prueba en Safari o Chrome en un Mac.", "This browser couldn't encode the HEIC. Try Safari or Chrome on a Mac."],
 };
 const t = (key, ...args) => { const v = STR[key][EN ? 1 : 0]; return typeof v === "function" ? v(...args) : v; };
@@ -98,7 +100,8 @@ const PAGE_EN = {
     "Wallpapers with patterns, shapes, abstract art and gradients, at the exact resolution of your screen.",
   "Crea fondos de pantalla con patrones, formas, arte abstracto y degradados a la resolución exacta de tu pantalla.":
     "Create wallpapers with patterns, shapes, abstract art and gradients at the exact resolution of your screen.",
-  "Completa": "Full", "Detalle 1:1": "Detail 1:1", "Simular pantalla": "Simulate screen",
+  "Completa": "Full", "Detalle": "Detail", "Simular": "Simulate", "pantalla": "screen", "Deshacer": "Undo",
+  "Ampliar vista previa": "Enlarge preview",
   "Arrastra para mover · tamaño real": "Drag to move · actual size",
   "Diseño": "Design", "Color": "Colour", "Ajustes": "Adjust", "Pantalla": "Screen", "Favoritos": "Favourites",
   "Estilo": "Style", "Nueva variación": "New variation", "Restaurar fondo original": "Restore original wallpaper",

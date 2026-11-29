@@ -124,14 +124,26 @@
   // Per-pixel styles are costly, so their live preview uses fewer canvas pixels.
   const previewDpr = () => Math.min(window.devicePixelRatio || 1, state.style === "pattern" ? 2 : 1.25);
 
+  // Same query as the phone layout in styles.css.
+  const PHONE_MQ = matchMedia("(max-width: 899px) and (orientation: portrait), (max-width: 599px)");
+  let bigPreview = false;
   function fitPreview() {
     const { w, h } = dims();
     const pad = 16;
-    const narrow = matchMedia("(max-width: 900px)").matches;
-    const maxH = narrow ? Math.max(260, innerHeight * 0.58) : Math.min(innerHeight * 0.72, 780);
-    viewport.style.height = Math.round(Math.min(maxH, viewport.clientWidth * h / w + pad)) + "px";
-    const box = viewport.getBoundingClientRect();
-    const scale = Math.min((box.width - pad) / w, (box.height - pad) / h);
+    let bw, bh;
+    if (PHONE_MQ.matches) {
+      // Compact preview so the controls stay on screen; the expand button gives it most of the height.
+      const maxH = bigPreview ? Math.max(260, innerHeight * 0.52) : Math.min(340, Math.max(170, innerHeight * 0.30));
+      viewport.style.height = Math.round(Math.min(maxH, viewport.clientWidth * h / w + pad)) + "px";
+      const box = viewport.getBoundingClientRect();
+      bw = box.width; bh = box.height;
+    } else {
+      // The grid sizes the viewport; cap it so huge monitors don't paint an oversized preview.
+      viewport.style.height = "";
+      const box = viewport.getBoundingClientRect();
+      bw = Math.min(box.width, 1800); bh = Math.min(box.height, 1100);
+    }
+    const scale = Math.min((bw - pad) / w, (bh - pad) / h);
     const cssW = Math.max(60, Math.floor(w * scale)), cssH = Math.max(60, Math.floor(h * scale));
     const dpr = previewDpr();
     preview.style.width = cssW + "px"; preview.style.height = cssH + "px";
@@ -365,10 +377,17 @@
     Object.keys(sliders).forEach((k) => { if (k !== "size") { $(k).value = state[k]; $(k + "Out").textContent = sliders[k](state[k]); } });
     syncScale();
     $("seedOut").textContent = t("variation", state.seed);
-    $("newShape3").textContent = state.style === "pattern" ? t("other") : t("vary");
     $("newShape3").title = state.style === "pattern" ? t("otherTitle") : t("varyTitle");
+    document.querySelectorAll(".tabs button").forEach((b) => { b.tabIndex = b.dataset.tab === state.tab ? 0 : -1; });
+    $("panel").setAttribute("aria-labelledby", "tab-" + state.tab);
     paintStrips();
     renderFavs();
+    document.querySelectorAll("#panel input[type=range]").forEach(paintRange);
+  }
+  // Filled part of a slider track (WebKit has no ::range-progress).
+  function paintRange(el) {
+    const span = el.max - el.min;
+    el.style.setProperty("--p", (span > 0 ? (el.value - el.min) / span * 100 : 0) + "%");
   }
 
   function syncScale() {
@@ -396,14 +415,38 @@
       $("solidRowsOut").textContent = t("solidRows", state.solidRows, rows);
     } else {
       el.min = 8; el.max = 80; el.step = 0.1; el.value = state.size;
-      $("sizeOut").textContent = "";
+      $("sizeOut").textContent = sliders.size(state.size);
     }
+    paintRange(el); paintRange($("solidRows"));
   }
 
-  function setTab(tab) { state.tab = tab; syncInputs(); draw(); }
+  function setTab(tab) { state.tab = tab; $("panel").scrollTop = 0; syncInputs(); draw(); }
 
   function wire() {
-    document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+    const tabs = [...document.querySelectorAll(".tabs button")];
+    tabs.forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+    document.querySelector(".tabs").addEventListener("keydown", (e) => {
+      const i = tabs.findIndex((b) => b.dataset.tab === state.tab);
+      const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (j === undefined) return;
+      e.preventDefault();
+      const b = tabs[(j + tabs.length) % tabs.length];
+      setTab(b.dataset.tab); b.focus();
+    });
+    $("panel").addEventListener("input", (e) => { if (e.target.type === "range") paintRange(e.target); });
+    $("expand").addEventListener("click", () => {
+      bigPreview = !bigPreview;
+      $("expand").setAttribute("aria-pressed", String(bigPreview));
+      $("expand").setAttribute("aria-label", bigPreview ? t("shrink") : t("enlarge"));
+      draw(false);
+    });
+    PHONE_MQ.addEventListener && PHONE_MQ.addEventListener("change", () => draw(false));
+    $("undo").addEventListener("click", undo);
+    document.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName) && undoStack.length) {
+        e.preventDefault(); undo();
+      }
+    });
     $("preset").addEventListener("change", (e) => {
       const d = dims();
       if (e.target.value === "custom") { state.cw = d.w; state.ch = d.h; }
@@ -446,7 +489,7 @@
     $("dot").addEventListener("input", (e) => { state.dot = e.target.value; draw(); });
     $("size").addEventListener("input", (e) => {
       if (isGrid()) { const o = tileOptions()[+e.target.value]; if (o) { state.tiles = o.n; state.tilesCut = o.cut; $("sizeOut").textContent = o.label; } }
-      else state.size = +e.target.value;
+      else { state.size = +e.target.value; $("sizeOut").textContent = sliders.size(state.size); }
       draw();
     });
     Object.keys(sliders).filter((k) => k !== "size").forEach((k) => $(k).addEventListener("input", (e) => {
@@ -454,13 +497,16 @@
       draw(k !== "grad" && k !== "grain");
     }));
     const vary = () => {
+      checkpoint();
       if (state.style === "pattern") {
         const pick = (l) => l[Math.floor(Math.random() * l.length)];
-        state.pattern = pick(PATTERNS)[0]; state.base = pick(SWATCHES)[1]; syncInputs(); draw(); return;
+        state.pattern = pick(PATTERNS)[0]; state.base = pick(SWATCHES)[1]; syncInputs(); draw();
+        setStatus(tn(state.pattern, PATTERNS.find(([x]) => x === state.pattern)[1]), { undo: true }); return;
       }
       state.seed = (state.seed * 31 + 7) % 100003; syncInputs(); draw();
+      setStatus(t("variation", state.seed), { undo: true });
     };
-    ["newShape", "newShape2", "newShape3"].forEach((id) => $(id).addEventListener("click", vary));
+    $("newShape3").addEventListener("click", vary);
     $("customAdd").addEventListener("click", () => {
       const last = hexToRgb(state.custom[state.custom.length - 1]);
       state.custom.push(rgbToHex(mix(last, [255, 255, 255], 0.35)));
@@ -475,8 +521,9 @@
       buildCustom(); syncInputs(); draw();
     });
     $("reset").addEventListener("click", () => {
-      Object.assign(state, ORIGINAL, { style: "pattern", tab: "design" }); syncInputs(); draw();
-      setStatus(t("restored"));
+      checkpoint();
+      Object.assign(state, ORIGINAL, { style: "pattern" }); syncInputs(); draw();
+      setStatus(t("restored"), { undo: true });
     });
     $("random").addEventListener("click", randomize);
     $("save").addEventListener("click", save);
@@ -498,6 +545,7 @@
   }
 
   function randomize() {
+    checkpoint();
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
     const style = pick(["pattern", "material", "material", "abstract", "abstract", "gradient", "gradient"]);
     const pal = pick(PALETTES.filter(([id]) => id !== "custom"))[0];
@@ -510,9 +558,28 @@
       relief: Math.random() < 0.35 ? Math.round(40 + Math.random() * 50) : 0,
     });
     syncInputs(); draw();
+    setStatus(t("randomized"), { undo: true });
   }
 
-  const setStatus = (t) => { $("status").textContent = t; };
+  // ---------- status toast & undo ----------
+  // Messages show in a toast over the action bar. Destructive changes (vary, surprise, restore,
+  // open favourite) push the previous design so the toast can offer "Undo" (also Ctrl/Cmd+Z).
+  const undoStack = [];
+  const checkpoint = () => { undoStack.push(designState()); if (undoStack.length > 30) undoStack.shift(); };
+  function undo() {
+    const prev = undoStack.pop();
+    if (!prev) return;
+    Object.assign(state, prev); sanitize(); syncInputs(); draw();
+    setStatus(t("undone"), { undo: undoStack.length > 0 });
+  }
+  let toastTimer = 0;
+  function setStatus(msg, { ms = 3500, undo: canUndo = false } = {}) {
+    $("status").textContent = msg;
+    $("undo").hidden = !canUndo;
+    $("toast").classList.add("show");
+    clearTimeout(toastTimer);
+    if (ms) toastTimer = setTimeout(() => $("toast").classList.remove("show"), canUndo ? Math.max(ms, 6000) : ms);
+  }
 
   // ---------- favourites & links ----------
   function loadFavs() { try { const f = JSON.parse(localStorage.getItem("tapiz-favs") || "[]"); return Array.isArray(f) ? f : []; } catch (e) { return []; } }
@@ -535,7 +602,7 @@
       const open = document.createElement("button"); open.type = "button"; open.className = "open"; open.setAttribute("aria-label", t("favOpen", i + 1));
       const img = document.createElement("img"); img.src = typeof f.t === "string" && f.t.startsWith("data:image/") ? f.t : ""; img.alt = "";
       open.append(img);
-      open.addEventListener("click", () => { Object.assign(state, f.s); sanitize(); syncInputs(); draw(); setStatus(t("favApplied")); });
+      open.addEventListener("click", () => { checkpoint(); Object.assign(state, f.s); sanitize(); syncInputs(); draw(); setStatus(t("favApplied"), { undo: true }); });
       const del = document.createElement("button"); del.type = "button"; del.className = "del"; del.textContent = "×"; del.setAttribute("aria-label", t("favDel", i + 1));
       del.addEventListener("click", () => { const all = loadFavs(); all.splice(i, 1); storeFavs(all); renderFavs(); });
       wrap.append(open, del); return wrap;
@@ -565,7 +632,7 @@
   async function save() {
     const btn = $("save");
     const { w, h } = dims();
-    btn.disabled = true; $("busy").hidden = false; setStatus(t("generating", w, h));
+    btn.disabled = true; btn.setAttribute("aria-busy", "true"); $("busy").hidden = false; setStatus(t("generating", w, h), { ms: 0 });
     await new Promise((r) => setTimeout(r, 40));
     try {
       const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
@@ -593,15 +660,15 @@
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       setStatus(t("downloaded", filename));
     } catch (e) {
-      setStatus(t("failed"));
-    } finally { btn.disabled = false; $("busy").hidden = true; }
+      setStatus(t("failed"), { ms: 6000 });
+    } finally { btn.disabled = false; btn.removeAttribute("aria-busy"); $("busy").hidden = true; }
   }
 
   // Dynamic HEIC: the same design rendered light and dark, for macOS to switch with the appearance.
   async function saveDynamic() {
     const btn = $("saveDynamic");
     const { w, h } = dims();
-    btn.disabled = true; $("busy").hidden = false; setStatus(t("dynGenerating", w, h));
+    btn.disabled = true; $("busy").hidden = false; setStatus(t("dynGenerating", w, h), { ms: 0 });
     await new Promise((r) => setTimeout(r, 40));
     try {
       const shot = (theme) => {
@@ -615,9 +682,9 @@
       const a = document.createElement("a");
       a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      setStatus(t("dynDone", filename));
+      setStatus(t("dynDone", filename), { ms: 9000 });
     } catch (e) {
-      setStatus(t("dynFail"));
+      setStatus(t("dynFail"), { ms: 6000 });
     } finally { btn.disabled = false; $("busy").hidden = true; }
   }
 
@@ -625,7 +692,7 @@
   async function savePair() {
     const btn = $("savePair");
     const { w, h } = dims();
-    btn.disabled = true; $("busy").hidden = false; setStatus(t("pairGenerating", w, h));
+    btn.disabled = true; $("busy").hidden = false; setStatus(t("pairGenerating", w, h), { ms: 0 });
     await new Promise((r) => setTimeout(r, 40));
     try {
       const tag = state.style === "pattern" ? state.pattern : `${currentDesign()}-${state.palette}`;
@@ -656,7 +723,7 @@
     sheetUrl = URL.createObjectURL(blob);
     $("sheetImg").src = sheetUrl;
     $("sheet").hidden = false;
-    setStatus(t("sheetReady"));
+    setStatus(t("sheetReady"), { ms: 5000 });
     $("sheetClose").focus();
   }
   function closeSheet() { $("sheet").hidden = true; }
