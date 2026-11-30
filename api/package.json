@@ -1,0 +1,9 @@
+{
+  "name": "tapiz-api",
+  "private": true,
+  "description": "API privada de Tapiz: devuelve fondos de pantalla renderizados con el motor de la app.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "@napi-rs/canvas": "^0.1.80" }
+}
