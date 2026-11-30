@@ -318,7 +318,18 @@ function renderArt(canvas, st, view) {
       const f1 = makeFbm(rng, 4), fw = makeFbm(rng, 2), lut = makeLut(cols), sc = 1 / (S * 120);
       const LV = 8 + 0.34 * (st.topoLines ?? 50), e = 0.0015, IDX = 5; // contour levels per unit of height
       const wm = 0.35 + 0.033 * (st.topoWidth ?? 40), shade = (st.topoShade ?? 70) / 100;
-      const height = (x, y) => { const q = fw(x * 0.55, y * 0.55); return f1(x + 0.9 * q + 2.3, y - 0.7 * q + 3.7); };
+      // Chaos: how hard the terrain is folded. Low = broad, calm hills; high = tight, swirling ridges
+      // (a stronger, finer domain warp plus a second warp pass). The default (40) is the original look.
+      const ch = (st.topoChaos ?? 40) / 100;
+      const wa = ch <= 0.4 ? 0.12 + 0.78 * ch / 0.4 : 0.9 + 1.3 * Math.pow((ch - 0.4) / 0.6, 1.2); // 0.9 at 40: the original warp
+      const wf = 0.55 + 0.35 * (ch - 0.4), w2 = Math.max(0, ch - 0.6) * 1.5;
+      let fw2 = null; // created after the light angle below, so the rest of the seed's design stays put
+      const height = (x, y) => {
+        const q = fw(x * wf, y * wf);
+        let qx = x + wa * q + 2.3, qy = y - wa * q * 7 / 9 + 3.7;
+        if (w2 > 0) { const a = fw2(qx * 1.3, qy * 1.3), b = fw2(qy * 1.3 + 5.2, qx * 1.3 - 4.1); qx += w2 * a; qy += w2 * 0.8 * b; }
+        return f1(qx, qy);
+      };
       const accent = cols[N - 1];
       // Background: the ground colour, turning towards mid-palette on the high ground (a glow in the
       // dark theme, a deeper tint in the light one); both themes read the palette the same way.
@@ -326,6 +337,7 @@ function renderArt(canvas, st, view) {
         return clamp01(0.02 + shade * (0.46 * g + 0.05 * light) + (1 - shade) * 0.12); };
       const lw = Math.max(0.5, 0.8 * wm * u * k), lwi = Math.max(0.7, 1.3 * wm * u * k); // line widths in canvas px
       const la = rng() * Math.PI * 2, lx = Math.cos(la), ly = Math.sin(la);
+      fw2 = makeFbm(rng, 2);
       const bg = [0, 0, 0], lc = [0, 0, 0];
       pixels(ctx, canvas, view, (X, Y, out) => {
         const x = X * sc, y = Y * sc, h = height(x, y);
