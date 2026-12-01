@@ -39,12 +39,13 @@ function makeMesh(rng, cols, W, H, S) {
     return [((cx + 0.2 + 0.6 * rng()) / g * 1.1 - 0.05) * W, ((cy + 0.2 + 0.6 * rng()) / g * 1.1 - 0.05) * H];
   });
   const sigma = 0.62 * Math.max(W, H) / g, inv = 1 / (2 * sigma * sigma);
-  const wa = makeFbm(rng, 3), wb = makeFbm(rng, 3), sc = 1 / (S * 70), A = S * 14;
+  const wa = makeFbm(rng, 3), wb = makeFbm(rng, 3), sc = 1 / (S * 70), A = S * 14, d2 = new Float64Array(n);
   return (X, Y, out) => {
     const x = X + A * wa(X * sc, Y * sc), y = Y + A * wb(X * sc + 4.1, Y * sc - 2.3);
-    let L = 0, a = 0, b = 0, ws = 1e-12;
+    let L = 0, a = 0, b = 0, ws = 1e-12, m = Infinity;
+    for (let i = 0; i < n; i++) { const dx = x - pts[i][0], dy = y - pts[i][1]; d2[i] = dx * dx + dy * dy; if (d2[i] < m) m = d2[i]; }
     for (let i = 0; i < n; i++) {
-      const dx = x - pts[i][0], dy = y - pts[i][1], w = Math.exp(-(dx * dx + dy * dy) * inv);
+      const w = Math.exp(-(d2[i] - m) * inv); // relative to the nearest point: never all zero far away
       L += w * labs[i][0]; a += w * labs[i][1]; b += w * labs[i][2]; ws += w;
     }
     oklabInto(L / ws, a / ws, b / ws, out);
@@ -52,7 +53,8 @@ function makeMesh(rng, cols, W, H, S) {
 }
 
 function renderArt(canvas, st, view) {
-  const { W, H } = view, k = view.k ?? 1, ox = view.ox ?? 0, oy = view.oy ?? 0;
+  const { W, H } = view, k = view.k ?? 1, { cx, cy } = camera(st, W, H);
+  const ox = (view.ox ?? 0) + cx, oy = (view.oy ?? 0) + cy, pv = Object.assign({}, view, { ox, oy }); // design space: the screen is (cx, cy, W, H)
   const ctx = canvas.getContext("2d");
   const id = st.style === "abstract" ? st.abstract : st.gradient;
   const cols = materialColors(st), N = cols.length;
@@ -64,10 +66,19 @@ function renderArt(canvas, st, view) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = "none"; ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
   ctx.shadowColor = "transparent"; ctx.shadowBlur = 0;
   const toWall = () => ctx.setTransform(k, 0, 0, k, -ox * k, -oy * k);
+  // Compositions scattered over the screen: the screen's own tile uses the design's rng; when the
+  // design is dragged, neighbouring screen-sized tiles that come into view get their own sequence.
+  const eachTile = (margin, fn) => {
+    fn(rng, 0, 0);
+    if (!cx && !cy) return; // unmoved: exactly the original composition
+    for (let tj = Math.floor((cy - margin) / H); tj * H < cy + H + margin; tj++)
+      for (let ti = Math.floor((cx - margin) / W); ti * W < cx + W + margin; ti++)
+        if (ti || tj) fn(mulberry32(st.seed * 7919 + ti * 92821 + tj * 68917 + 5), ti * W, tj * H);
+  };
 
   switch (id) {
     // ---------------- gradients ----------------
-    case "malla": pixels(ctx, canvas, view, makeMesh(rng, cols, W, H, S)); break;
+    case "malla": pixels(ctx, canvas, pv, makeMesh(rng, cols, W, H, S)); break;
 
     case "aurora": {
       // Folded curtains of light: a sharp lower hem, colour shifting with height, rays of
@@ -82,8 +93,8 @@ function renderArt(canvas, st, view) {
           w: S * (2.2 + rng() * 1.2), gain: 1.5 - i * 0.5, shape: makeFbm(rng, 2), fade: makeFbm(rng, 2), rays: makeSimplex(rng), ph: rng() * 50 });
       }
       const lam = 1 / (S * 32), starCell = S * 1.2, seed = st.seed;
-      pixels(ctx, canvas, view, (X, Y, out) => {
-        const t = Y / H;
+      pixels(ctx, canvas, pv, (X, Y, out) => {
+        const t = clamp01(Y / H);
         let r = 0, g = 0, b = 0, tot = 0;
         for (const c of curt) {
           const dy = Y - (c.base + c.amp * c.shape(X * lam + c.ph, c.ph));
@@ -117,14 +128,16 @@ function renderArt(canvas, st, view) {
       // Soft out-of-focus orbs blended normally (no additive burn).
       toWall();
       const bg = dark ? mix(cols[0], [0, 0, 0], 0.25) : cols[0];
-      ctx.fillStyle = css(bg); ctx.fillRect(0, 0, W, H);
-      const count = 8 + Math.floor(rng() * 5);
-      for (let i = 0; i < count; i++) {
-        const x = (rng() * 1.2 - 0.1) * W, y = (rng() * 1.2 - 0.1) * H, r = S * (14 + rng() * 26);
-        const c = inks[Math.floor(rng() * inks.length)], grd = ctx.createRadialGradient(x, y, 0, x, y, r);
-        for (let q = 0; q <= 8; q++) { const t = q / 8; grd.addColorStop(t, css(c, 0.82 * Math.exp(-3 * t * t) * (1 - t * t))); }
-        ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      }
+      ctx.fillStyle = css(bg); ctx.fillRect(cx, cy, W, H);
+      eachTile(S * 40 + 0.1 * Math.max(W, H), (r, tx, ty) => {
+        const count = 8 + Math.floor(r() * 5);
+        for (let i = 0; i < count; i++) {
+          const x = tx + (r() * 1.2 - 0.1) * W, y = ty + (r() * 1.2 - 0.1) * H, rad = S * (14 + r() * 26);
+          const c = inks[Math.floor(r() * inks.length)], grd = ctx.createRadialGradient(x, y, 0, x, y, rad);
+          for (let q = 0; q <= 8; q++) { const t = q / 8; grd.addColorStop(t, css(c, 0.82 * Math.exp(-3 * t * t) * (1 - t * t))); }
+          ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+        }
+      });
       break;
     }
 
@@ -134,7 +147,7 @@ function renderArt(canvas, st, view) {
       const fa = makeFbm(rng, 2), fb = makeFbm(rng, 2), lut = makeLut(cols), sc = 1 / (S * 150);
       const la = rng() * Math.PI * 2, lx = Math.cos(la), ly = Math.sin(la), e = 0.01;
       const height = (x, y) => { const qx = fa(x, y), qy = fb(x + 3.1, y - 1.7); return fa(x + 0.9 * qx + 7.2, y + 0.9 * qy + 1.3) + 0.35 * qx; };
-      pixels(ctx, canvas, view, (X, Y, out) => {
+      pixels(ctx, canvas, pv, (X, Y, out) => {
         const x = X * sc, y = Y * sc, h = height(x, y);
         const gx = (height(x + e, y) - h) / e, gy = (height(x, y + e) - h) / e;
         const light = Math.max(-1, Math.min(1, (gx * lx + gy * ly) * 0.3));
@@ -148,9 +161,9 @@ function renderArt(canvas, st, view) {
       // Sky gradient with a sun glow, and layered hills in silhouette. The palette runs in the same
       // order in both themes, so every band keeps its colour role when the theme flips.
       const lut = makeLut(cols), sx = W * (0.2 + rng() * 0.6), sy = H * (0.56 + rng() * 0.08), R = S * 26;
-      pixels(ctx, canvas, view, (X, Y, out) => {
+      pixels(ctx, canvas, pv, (X, Y, out) => {
         const d2 = ((X - sx) ** 2 + (Y - sy) ** 2) / (R * R);
-        lut(clamp01(Math.pow(Y / H, 0.85) * 0.78 + 0.32 * Math.exp(-d2) + 0.12 * Math.exp(-d2 / 9)), out);
+        lut(clamp01(Math.pow(Math.max(0, Y / H), 0.85) * 0.78 + 0.32 * Math.exp(-d2) + 0.12 * Math.exp(-d2 / 9)), out);
       });
       toWall();
       const sun = [0, 0, 0]; lut(1, sun);
@@ -158,9 +171,10 @@ function renderArt(canvas, st, view) {
       const hf = makeFbm(rng, 3), base = dark ? mix(cols[0], [0, 0, 0], 0.3) : mix(cols[0], [0, 0, 0], 0.15);
       for (let i = 0; i < 3; i++) {
         const y0 = H * (0.66 + i * 0.1), amp = H * (0.07 - i * 0.012), step = Math.max(2, W / 300);
-        ctx.beginPath(); ctx.moveTo(-10, H + 10);
-        for (let x = -10; x <= W + 10; x += step) ctx.lineTo(x, y0 - amp * (0.6 + hf(x / (S * 40), i * 5.3)));
-        ctx.lineTo(W + 10, H + 10); ctx.closePath();
+        const xs = -10 + Math.floor(cx / step) * step, xe = cx + W + 10, yb = Math.max(H, cy + H) + 10;
+        ctx.beginPath(); ctx.moveTo(xs, yb);
+        for (let x = xs; x <= xe; x += step) ctx.lineTo(x, y0 - amp * (0.6 + hf(x / (S * 40), i * 5.3)));
+        ctx.lineTo(xe, yb); ctx.closePath();
         ctx.fillStyle = css(mix(base, cols[Math.min(N - 1, 1)], 0.45 - i * 0.2)); ctx.fill();
       }
       break;
@@ -170,7 +184,7 @@ function renderArt(canvas, st, view) {
       // Multi-stop gradient with eased stops, bowed gently so it doesn't look flat.
       const a = rng() * Math.PI, ca = Math.cos(a), sa = Math.sin(a), L = Math.abs(W * ca) + Math.abs(H * sa);
       const lut = makeLut(cols), bow = 0.05 + rng() * 0.06;
-      pixels(ctx, canvas, view, (X, Y, out) => {
+      pixels(ctx, canvas, pv, (X, Y, out) => {
         const dx = X - W / 2, dy = Y - H / 2, along = (dx * ca + dy * sa) / L, across = (-dx * sa + dy * ca) / L;
         lut(clamp01(along + 0.5 + bow * Math.cos(across * Math.PI)), out);
       });
@@ -181,7 +195,7 @@ function renderArt(canvas, st, view) {
     case "liquido": {
       // Marbled ink from nested domain warping.
       const f = makeFbm(rng, 3), lut = makeLut(cols), sc = 1 / (S * 115), fl = st.fluid ?? 50, w = fl <= 50 ? 0.7 + 0.028 * fl : 2.1 + 0.02 * (fl - 50); // warp: calm 0.7 → 2.1 → swirling 3.1
-      pixels(ctx, canvas, view, (X, Y, out) => {
+      pixels(ctx, canvas, pv, (X, Y, out) => {
         const x = X * sc, y = Y * sc;
         const qx = f(x, y), qy = f(x + 5.2, y + 1.3);
         const rx = f(x + w * qx + 1.7, y + w * qy + 9.2), ry = f(x + w * qx + 8.3, y + w * qy + 2.8);
@@ -194,7 +208,7 @@ function renderArt(canvas, st, view) {
     case "papel": {
       // Paper-cut layers: wavy sheets stacked with soft shadows.
       toWall();
-      ctx.fillStyle = css(cols[0]); ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = css(cols[0]); ctx.fillRect(cx, cy, W, H);
       const nf = makeSimplex(rng), layers = N - 1, step = Math.max(2, W / 260);
       const lam = S * (40 + rng() * 25), tilt = (rng() - 0.5) * 0.3;
       for (let i = 1; i <= layers; i++) {
@@ -202,11 +216,12 @@ function renderArt(canvas, st, view) {
         ctx.save();
         ctx.shadowColor = dark ? "rgba(0,0,0,0.45)" : "rgba(40,30,60,0.22)";
         ctx.shadowBlur = S * 1.6 * k; ctx.shadowOffsetY = -S * 0.35 * k;
-        ctx.beginPath(); ctx.moveTo(-20, H + 20);
-        for (let x = -20; x <= W + 20; x += step) {
+        const xs = -20 + Math.floor(cx / step) * step, xe = cx + W + 20, yb = Math.max(H, cy + H) + 20;
+        ctx.beginPath(); ctx.moveTo(xs, yb);
+        for (let x = xs; x <= xe; x += step) {
           ctx.lineTo(x, y0 + (x - W / 2) * tilt + amp * (nf(x / lam, i * 3.7) * 0.8 + nf(x / (lam * 0.35), i * 7.1) * 0.2));
         }
-        ctx.lineTo(W + 20, H + 20); ctx.closePath();
+        ctx.lineTo(xe, yb); ctx.closePath();
         ctx.fillStyle = css(cols[i]); ctx.fill();
         ctx.restore();
       }
@@ -216,20 +231,22 @@ function renderArt(canvas, st, view) {
     case "trazos": {
       // Flow-field strokes, like a generative pen plotter.
       toWall();
-      ctx.fillStyle = css(cols[0]); ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = css(cols[0]); ctx.fillRect(cx, cy, W, H);
       const f = makeFbm(rng, 3), sc = 1 / (S * 48), count = Math.round(W * H / (S * S * 10)), step = S * 0.6;
       ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.globalAlpha = 0.88;
-      for (let i = 0; i < count; i++) {
-        let x = rng() * W, y = rng() * H;
-        const len = 50 + Math.floor(rng() * 110);
-        ctx.beginPath(); ctx.moveTo(x, y);
-        for (let s = 0; s < len; s++) {
-          const a = f(x * sc, y * sc) * Math.PI * 3.2;
-          x += Math.cos(a) * step; y += Math.sin(a) * step; ctx.lineTo(x, y);
+      eachTile(S * 100, (r, tx, ty) => {
+        for (let i = 0; i < count; i++) {
+          let x = tx + r() * W, y = ty + r() * H;
+          const len = 50 + Math.floor(r() * 110);
+          ctx.beginPath(); ctx.moveTo(x, y);
+          for (let s = 0; s < len; s++) {
+            const a = f(x * sc, y * sc) * Math.PI * 3.2;
+            x += Math.cos(a) * step; y += Math.sin(a) * step; ctx.lineTo(x, y);
+          }
+          ctx.lineWidth = S * (0.3 + r() * 0.9);
+          ctx.strokeStyle = css(inks[Math.floor(r() * inks.length)]); ctx.stroke();
         }
-        ctx.lineWidth = S * (0.3 + rng() * 0.9);
-        ctx.strokeStyle = css(inks[Math.floor(rng() * inks.length)]); ctx.stroke();
-      }
+      });
       ctx.globalAlpha = 1;
       break;
     }
@@ -239,7 +256,7 @@ function renderArt(canvas, st, view) {
       const g = S * 7.5, lead = S * 0.55, px = 1 / k, lc = dark ? mix(cols[0], [0, 0, 0], 0.4) : cols[0];
       const seed = st.seed;
       const site = (i, j) => [(i + 0.15 + 0.7 * hash3(i, j, seed)) * g, (j + 0.15 + 0.7 * hash3(j, i, seed + 7)) * g];
-      pixels(ctx, canvas, view, (X, Y, out) => {
+      pixels(ctx, canvas, pv, (X, Y, out) => {
         const ci = Math.floor(X / g), cj = Math.floor(Y / g);
         let d1 = 1e18, d2 = 1e18, s1 = null, s2 = null, id1 = 0;
         for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
@@ -266,10 +283,10 @@ function renderArt(canvas, st, view) {
       const rank = ref.map((_, i) => i).sort((a, b) => lum(ref[a]) - lum(ref[b]));
       const gi = dark ? rank[0] : cols.reduce((m, c, i) => (lum(c) > lum(cols[m]) ? i : m), 0);
       const ground = cols[gi], memInks = rank.filter((i) => i !== gi).map((i) => cols[i]);
-      ctx.fillStyle = css(ground); ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = css(ground); ctx.fillRect(cx, cy, W, H);
       const g = S * 8;
       ctx.lineCap = "round"; ctx.lineJoin = "round";
-      for (let j = -1; j * g < H + g; j++) for (let i = -1; i * g < W + g; i++) {
+      for (let j = Math.floor(cy / g) - 1; j * g < cy + H + g; j++) for (let i = Math.floor(cx / g) - 1; i * g < cx + W + g; i++) {
         const r = mulberry32(st.seed * 31 + i * 7919 + j * 104729);
         if (r() < 0.12) continue;
         const x = (i + 0.2 + r() * 0.6) * g, y = (j + 0.2 + r() * 0.6) * g, s = g * (0.3 + r() * 0.2);
@@ -291,20 +308,20 @@ function renderArt(canvas, st, view) {
     case "pulsar": {
       // Stacked ridge lines rising in the middle, each hiding the ones behind it.
       toWall();
-      ctx.fillStyle = css(cols[0]); ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = css(cols[0]); ctx.fillRect(cx, cy, W, H);
       const lut = makeLut(inks.length > 1 ? inks : cols), f = makeFbm(rng, 3);
       const sp = S * 2.4, stepX = Math.max(1, S * 0.5), y0 = H * 0.1, rows = Math.ceil((H * 0.98 - y0) / sp);
       ctx.lineWidth = Math.max(1 / k, S * 0.38); ctx.lineJoin = "round";
-      const lc = [0, 0, 0];
+      const lc = [0, 0, 0], xs = -10 + Math.floor(cx / stepX) * stepX, xe = cx + W + 10, yb = Math.max(H, cy + H) + 10;
       for (let row = 0; row < rows; row++) {
         const y = y0 + row * sp;
-        ctx.beginPath(); ctx.moveTo(-10, y);
-        for (let x = -10; x <= W + 10; x += stepX) {
+        ctx.beginPath(); ctx.moveTo(xs, y);
+        for (let x = xs; x <= xe; x += stepX) {
           const env = Math.exp(-Math.pow((x - W / 2) / (W * 0.27), 2));
           const n = f(x / (S * 9), y / (S * 22)) * 1.7;
           ctx.lineTo(x, y - env * (0.12 + Math.max(0, n)) * S * 14);
         }
-        ctx.lineTo(W + 10, y); ctx.lineTo(W + 10, H + 10); ctx.lineTo(-10, H + 10); ctx.closePath();
+        ctx.lineTo(xe, y); ctx.lineTo(xe, yb); ctx.lineTo(xs, yb); ctx.closePath();
         ctx.fillStyle = css(cols[0]); ctx.fill();
         lut(row / Math.max(1, rows - 1), lc);
         ctx.strokeStyle = css(lc); ctx.stroke();
@@ -339,7 +356,7 @@ function renderArt(canvas, st, view) {
       const la = rng() * Math.PI * 2, lx = Math.cos(la), ly = Math.sin(la);
       fw2 = makeFbm(rng, 2);
       const bg = [0, 0, 0], lc = [0, 0, 0];
-      pixels(ctx, canvas, view, (X, Y, out) => {
+      pixels(ctx, canvas, pv, (X, Y, out) => {
         const x = X * sc, y = Y * sc, h = height(x, y);
         const gx = (height(x + e, y) - h) / e, gy = (height(x, y + e) - h) / e;
         const light = Math.max(-1, Math.min(1, (gx * lx + gy * ly) * 0.25));
@@ -359,7 +376,7 @@ function renderArt(canvas, st, view) {
       break;
     }
 
-    default: pixels(ctx, canvas, view, makeMesh(rng, cols, W, H, S));
+    default: pixels(ctx, canvas, pv, makeMesh(rng, cols, W, H, S));
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.shadowColor = "transparent";

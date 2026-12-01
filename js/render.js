@@ -43,25 +43,36 @@ function palette(st) {
 // The wallpaper lives in its own W×H pixel space; `k` scales it onto the canvas and (ox, oy)
 // is the wallpaper point drawn at the canvas origin. Pattern sizes are in "design pixels" of a
 // 1080-px-wide phone, scaled by the short side, so the look is the same on every screen.
+// Drag-to-move: st.panX/panY slide the design under the screen. They are in units of the design
+// scale, so a moved design keeps its framing when the scale changes. Returns the offset in wallpaper
+// px of the design point shown at the screen's top-left corner.
+function camera(st, W, H) {
+  const S = st.size * Math.min(W, H) / 1080;
+  return { cx: (+st.panX || 0) * S, cy: (+st.panY || 0) * S };
+}
+// Material shapes that can be moved; grid shapes keep whole tiles in place.
+const PAN_SHAPES = ["pastillas", "eclipses", "oleaje", "cubos", "trama"];
+
 function render(canvas, st, view) {
   if (st.style === "material") return renderMaterial(canvas, st, view);
   if (st.style === "abstract" || st.style === "gradient") return renderArt(canvas, st, view);
-  const { W, H } = view, k = view.k ?? 1, ox = view.ox ?? 0, oy = view.oy ?? 0;
+  const { W, H } = view, k = view.k ?? 1, { cx, cy } = camera(st, W, H);
+  const ox = (view.ox ?? 0) + cx, oy = (view.oy ?? 0) + cy; // design space: the screen is (cx, cy, W, H)
   const ctx = canvas.getContext("2d");
   const pal = palette(st);
   const css = (c) => `rgb(${c.map((v) => v.toFixed(1)).join(",")})`;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.filter = "none"; ctx.globalAlpha = 1;
-  ditheredPlate(ctx, canvas.width, canvas.height, pal, H, k, oy);
+  ditheredPlate(ctx, canvas.width, canvas.height, pal, H, k, oy - cy); // the plate stays on the screen
   ctx.setTransform(k, 0, 0, k, -ox * k, -oy * k);
 
   const u = Math.min(W, H) / 1080;
   const c = st.size * u, r = c * st.dotSize / 200;
-  const vis = { x0: Math.max(0, ox), y0: Math.max(0, oy),
-                x1: Math.min(W, ox + canvas.width / k), y1: Math.min(H, oy + canvas.height / k) };
+  const vis = { x0: Math.max(cx, ox), y0: Math.max(cy, oy),
+                x1: Math.min(cx + W, ox + canvas.width / k), y1: Math.min(cy + H, oy + canvas.height / k) };
   const p = { W, H, c, r, vis };
   ctx.save();
-  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+  ctx.beginPath(); ctx.rect(cx, cy, W, H); ctx.clip();
   if (st.soft > 0 && "filter" in ctx) ctx.filter = `blur(${(st.soft / 100) * r * 0.9 * k}px)`;
   // Relief: an offset copy under the pattern, lighter for holes (a lit lower rim), darker for
   // raised marks (a cast shadow), so the plate reads as pressed or embossed.
@@ -374,7 +385,8 @@ function lightPalette(cols) {
 }
 
 function renderMaterial(canvas, st, view) {
-  const { W, H } = view, k = view.k ?? 1, ox = view.ox ?? 0, oy = view.oy ?? 0;
+  const { W, H } = view, k = view.k ?? 1, { cx, cy } = PAN_SHAPES.includes(st.shape) ? camera(st, W, H) : { cx: 0, cy: 0 };
+  const ox = (view.ox ?? 0) + cx, oy = (view.oy ?? 0) + cy; // design space: the screen is (cx, cy, W, H)
   const ctx = canvas.getContext("2d");
   const cols = materialColors(st), N = cols.length;
   const css = (c) => `rgb(${c.map((v) => v.toFixed(1)).join(",")})`;
@@ -425,22 +437,34 @@ function renderMaterial(canvas, st, view) {
 
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = "none"; ctx.globalAlpha = 1; ctx.shadowColor = "transparent";
   ctx.setTransform(k, 0, 0, k, -ox * k, -oy * k);
-  ctx.fillStyle = css(cols[0]); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = css(cols[0]); ctx.fillRect(cx, cy, W, H);
 
   switch (st.shape) {
     case "pastillas": {
       // Diagonal lanes of rounded capsules with random lengths.
       const h = S * 4.2, gap = h * 0.38, D = Math.hypot(W, H);
       ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(-Math.PI / 6);
-      let lane = 0;
-      for (let y = -D / 2 - h; y < D / 2 + h; y += h + gap, lane++) {
+      // The screen's centre in the lanes' rotated frame (it moves when the design is dragged).
+      const uc = cx * Math.cos(Math.PI / 6) - cy * 0.5, vc = cx * 0.5 + cy * Math.cos(Math.PI / 6);
+      for (let lane = Math.floor(vc / (h + gap)); ; lane++) {
+        const y = -D / 2 - h + lane * (h + gap);
+        if (y >= vc + D / 2 + h) break;
         const r = mulberry32(st.seed * 977 + lane * 15485863);
-        let x = -D / 2 - r() * h * 6;
-        while (x < D / 2 + h) {
-          const len = h * (1.5 + r() * 6);
-          ctx.beginPath(); rrect(x, y, len, h, h / 2);
-          ctx.fillStyle = css(pick(r)); ctx.fill();
+        const x0 = -D / 2 - r() * h * 6;
+        let x = x0;
+        while (x < uc + D / 2 + h) {
+          const len = h * (1.5 + r() * 6), c = pick(r);
+          if (x + len > uc - D / 2 - h) { ctx.beginPath(); rrect(x, y, len, h, h / 2); ctx.fillStyle = css(c); ctx.fill(); }
           x += len + gap;
+        }
+        if (uc - D / 2 - h < x0) { // dragged right: the lane continues to the left with its own sequence
+          const rl = mulberry32(st.seed * 977 + lane * 15485863 + 0x5bd1e995);
+          for (let e = x0 - gap; e > uc - D / 2 - h;) {
+            const len = h * (1.5 + rl() * 6);
+            ctx.beginPath(); rrect(e - len, y, len, h, h / 2);
+            ctx.fillStyle = css(pick(rl)); ctx.fill();
+            e -= len + gap;
+          }
         }
       }
       ctx.restore();
@@ -606,14 +630,16 @@ function renderMaterial(canvas, st, view) {
       const R = S * 5, dx = R * 1.5, dy = R * 2.75, rows = Math.ceil(H / dy) + 1, y0 = (H - (rows - 1) * dy) / 2;
       const nx = Math.ceil(W / dx) + 2, x0 = (W - (nx - 1) * dx) / 2;
       const disc = (x, y) => { ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); };
-      for (let row = 0; row < rows; row++) {
+      const rowLo = Math.floor((cy - R - y0) / dy), rowHi = Math.ceil((cy + H + R - y0) / dy); // rows that reach the screen
+      for (let row = rowLo; row <= rowHi; row++) {
         const r = mulberry32(st.seed * 613 + row * 7919), y = y0 + row * dy, sh = row % 2 ? dx / 2 : 0;
         const a = pick(r), b = pick(r, a);
         let lc, t = 0; do { lc = pick(r, a); } while (lc === b && ++t < 8);
-        for (let q = -1; q < nx; q++) {
+        const qLo = Math.floor((cx - R - x0 - sh) / dx), qHi = Math.ceil((cx + W + R - x0 - sh) / dx);
+        for (let q = qLo; q <= qHi; q++) {
           const x = x0 + sh + q * dx;
           disc(x, y); ctx.fillStyle = css(q % 2 ? b : a); ctx.fill();
-          if (q > -1) { ctx.save(); disc(x, y); ctx.clip(); disc(x - dx, y); ctx.fillStyle = css(lc); ctx.fill(); ctx.restore(); }
+          if (q > qLo) { ctx.save(); disc(x, y); ctx.clip(); disc(x - dx, y); ctx.fillStyle = css(lc); ctx.fill(); ctx.restore(); }
         }
       }
       break;
@@ -624,18 +650,32 @@ function renderMaterial(canvas, st, view) {
       // and calms down the screen; gaps grow with the amplitude change, so sets never collide.
       const t = S * 1.15, lam = S * 26, ph = rng() * TAU, step = Math.max(1, lam / 72);
       const wave = (x) => Math.sin(x / lam * TAU + ph);
-      let y = -t * 2, A0 = S * (0.6 + rng() * 2.6);
-      while (y < H + t * 2 + S * 4) {
-        const n = 2 + Math.floor(rng() * 3), A = A0, start = Math.floor(rng() * inks.length);
+      const xs = Math.floor(cx / step) * step, xe = cx + W + step; // the screen's span, on the step grid
+      const set = (y, n, A, start) => {
+        if (y + n * t + A < cy || y - A > cy + H) return; // off screen
         for (let b = 0; b < n; b++) {
           const ya = y + b * t, yb = ya + t * 0.86;
-          ctx.beginPath(); ctx.moveTo(-step, ya + A * wave(-step));
-          for (let x = 0; x <= W + step; x += step) ctx.lineTo(x, ya + A * wave(x));
-          for (let x = Math.ceil((W + step) / step) * step; x >= -step; x -= step) ctx.lineTo(x, yb + A * wave(x));
+          ctx.beginPath(); ctx.moveTo(xs - step, ya + A * wave(xs - step));
+          for (let x = xs; x <= xe; x += step) ctx.lineTo(x, ya + A * wave(x));
+          for (let x = Math.ceil(xe / step) * step; x >= xs - step; x -= step) ctx.lineTo(x, yb + A * wave(x));
           ctx.closePath(); ctx.fillStyle = css(inks[(start + b) % inks.length]); ctx.fill();
         }
+      };
+      let y = -t * 2, A0 = S * (0.6 + rng() * 2.6);
+      const top0 = y, firstA = A0;
+      while (y < cy + H + t * 2 + S * 4) {
+        const n = 2 + Math.floor(rng() * 3), A = A0, start = Math.floor(rng() * inks.length);
+        set(y, n, A, start);
         const A1 = S * (0.6 + rng() * 2.6);
         y += n * t + t * 1.6 + Math.abs(A1 - A); A0 = A1;
+      }
+      // Dragged down: more sets above the first one, from their own sequence.
+      const ru = mulberry32(st.seed * 389 + 7);
+      for (let below = top0, Ab = firstA; below > cy - S * 4;) {
+        const n = 2 + Math.floor(ru() * 3), A = S * (0.6 + ru() * 2.6), start = Math.floor(ru() * inks.length);
+        const yt = below - n * t - t * 1.6 - Math.abs(Ab - A);
+        set(yt, n, A, start);
+        below = yt; Ab = A;
       }
       break;
     }
@@ -651,8 +691,8 @@ function renderMaterial(canvas, st, view) {
       const ti = ref.reduce((m, c, i) => (i > 0 && Math.abs(lum(c) - lum(ref[0])) < Math.abs(lum(ref[m]) - lum(ref[0])) ? i : m), Math.min(1, N - 1));
       const tone = [cols[0], mix(cols[0], cols[ti], 0.5), cols[ti]];
       const face = (cx, cy, pts, c) => { ctx.beginPath(); ctx.moveTo(cx, cy); for (const [px, py] of pts) ctx.lineTo(cx + px, cy + py); ctx.closePath(); ctx.fillStyle = css(c); ctx.fill(); };
-      for (let row = -1; row * hs < H + a; row++) {
-        for (let col = -1; col * w < W + w; col++) {
+      for (let row = Math.floor((cy - a) / hs); row * hs < cy + H + a; row++) {
+        for (let col = Math.floor((cx - w) / w); col * w < cx + W + w; col++) {
           const r = mulberry32((st.seed * 271) ^ Math.imul(row, 0x9e3779b1) ^ Math.imul(col, 0x85ebca6b)); // decorrelated per cube
           const cx = col * w + (row & 1 ? c30 : 0), cy = row * hs;
           let f = tone;
@@ -689,7 +729,8 @@ function renderMaterial(canvas, st, view) {
       }
       // Rules snap to whole canvas pixels, so they stay crisp and don't shimmer in small previews.
       const snap = (v) => Math.round((v - oy) * k) / k + oy, y0 = ((H / 2) % p) - p;
-      const rules = (t) => { const tt = Math.max(1, Math.round(t * k)) / k; ctx.beginPath(); for (let y = y0; y < H + p; y += p) ctx.rect(-1, snap(y + (p - t) / 2), W + 2, tt); };
+      const ys = y0 + (Math.floor((cy - y0) / p) - 1) * p; // first rule above the screen
+      const rules = (t) => { const tt = Math.max(1, Math.round(t * k)) / k; ctx.beginPath(); for (let y = ys; y < cy + H + p; y += p) ctx.rect(cx - 1, snap(y + (p - t) / 2), W + 2, tt); };
       const clipDisc = (d) => { ctx.beginPath(); ctx.arc(d.x, d.y, d.R, 0, TAU); ctx.clip(); };
       ctx.fillStyle = css(quiet); rules(p * 0.16); ctx.fill();
       discs.forEach((d, q) => {

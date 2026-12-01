@@ -140,6 +140,6 @@ const DEFAULT_CUSTOM = ["#1b1f3b", "#53489a", "#e85d75", "#f6a96c", "#f8e1b8", "
 
 // Values measured from the original wallpaper (1080 px wide): cell 20.12, hole radius 3.9.
 const ORIGINAL = { theme: "dark", base: "#1c1b3c", bottomAuto: true, bottom: "#0a0a16", dotAuto: true, dot: "#03040d",
-                   pattern: "perforado", size: 20.1, dotSize: 39, contrast: 100, grad: 100, grain: 45, soft: 0, relief: 0 };
+                   pattern: "perforado", size: 20.1, dotSize: 39, contrast: 100, grad: 100, grain: 45, soft: 0, relief: 0, panX: 0, panY: 0 };
 const MAX_SIDE = 8192;
 

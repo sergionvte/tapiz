@@ -99,6 +99,22 @@ svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; s
 .device.is-wide canvas { border-radius: 6px; }
 .device.is-detail canvas { cursor: grab; }
 .device.is-detail canvas:active { cursor: grabbing; }
+/* Full view: dragging moves the design (not grid shapes). */
+.device.can-move canvas { cursor: grab; }
+.device.can-move canvas:active { cursor: grabbing; }
+.recenter {
+  position: absolute; left: 0; right: 0; bottom: 18px; margin-inline: auto; width: max-content; z-index: 2; /* centred without transform: button:active scales */
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px 0 10px;
+  font: inherit; font-size: 0.8rem; font-weight: 500; white-space: nowrap; cursor: pointer;
+  color: #fff; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.18); border-radius: 99px;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.recenter[hidden] { display: none; }
+.recenter.compact { padding: 0; width: 32px; justify-content: center; } /* small previews: icon only */
+.recenter.compact span { display: none; }
+.recenter svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+@media (hover: hover) { .recenter:hover { background: rgba(0,0,0,.7); } }
+.recenter:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .badge {
   position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
   font-family: var(--font-mono); font-size: 0.72rem; padding: 4px 9px; border-radius: 99px;

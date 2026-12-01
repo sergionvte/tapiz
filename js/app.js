@@ -4,7 +4,10 @@
 
   // Everything that defines a design (shared by favourites and links).
   const DESIGN_KEYS = ["tiles", "style", "theme", "base", "bottomAuto", "bottom", "dotAuto", "dot", "pattern", "shape", "abstract",
-    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "topoChaos", "fluid", "solidRows", "solidAuto", "solidColor", "solidFade", "solidGrad"];
+    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "topoChaos", "fluid", "solidRows", "solidAuto", "solidColor", "solidFade", "solidGrad", "panX", "panY"];
+
+  // Designs saved before drag-to-move existed carry no offset: they open unmoved.
+  const UNMOVED = { panX: 0, panY: 0 };
 
   // ---------- state ----------
   let state = Object.assign({
@@ -18,7 +21,7 @@
     if (saved && typeof saved === "object") state = Object.assign(state, saved);
   } catch (e) { /* storage unavailable */ }
   const fromHash = readHash();
-  if (fromHash) Object.assign(state, fromHash, { tab: "design" });
+  if (fromHash) Object.assign(state, UNMOVED, fromHash, { tab: "design" });
   sanitize();
   let persistTimer = 0;
   const persist = () => {
@@ -45,6 +48,7 @@
     state.solidAuto = state.solidAuto !== false;
     state.solidFade = !!state.solidFade; state.solidGrad = !!state.solidGrad;
     if (!/^#[0-9a-f]{6}$/i.test(state.solidColor)) state.solidColor = "#1b1f3b";
+    for (const k of ["panX", "panY"]) state[k] = Number.isFinite(+state[k]) ? Math.max(-400, Math.min(400, +state[k])) : 0;
   }
 
   // Grid-based Material designs choose a tile count instead of a free scale.
@@ -205,6 +209,7 @@
       const d = dims();
       $("meta").textContent = `${d.w} × ${d.h} px · ${d.name}`;
       $("badge").hidden = state.view !== "detail";
+      syncMove();
       if (thumbsDirty && !lowRes && state.tab === "design") { thumbsDirty = false; drawThumbs(); }
       persist();
     });
@@ -224,11 +229,11 @@
     cancelAnimationFrame(thumbJob);
     const jobs = [];
     if (state.style === "pattern") {
-      const st = Object.assign({}, state, { grad: 0, bottomAuto: true });
+      const st = Object.assign({}, state, UNMOVED, { grad: 0, bottomAuto: true });
       document.querySelectorAll("#patterns canvas").forEach((cv) => jobs.push(() =>
         render(cv, Object.assign({}, st, { pattern: cv.dataset.id }), { W: 1080, H: 1080, k: cv.width / 130, ox: 400, oy: 400, grainScale: 0.4 })));
     } else {
-      const key = { material: "shape", abstract: "abstract", gradient: "gradient" }[state.style], st = Object.assign({}, state);
+      const key = { material: "shape", abstract: "abstract", gradient: "gradient" }[state.style], st = Object.assign({}, state, UNMOVED);
       document.querySelectorAll(`#grid-${state.style} canvas`).forEach((cv) => jobs.push(() =>
         render(cv, Object.assign({}, st, { [key]: cv.dataset.id }), { W: 1080, H: 1080, k: cv.width / 1080, grainScale: 0.4 })));
     }
@@ -252,25 +257,50 @@
     };
     document.querySelectorAll("#styles canvas").forEach((cv) => {
       const zoom = cv.dataset.id === "pattern" ? { k: cv.width / 150, ox: 400, oy: 400 } : { k: cv.width / 1080 };
-      render(cv, Object.assign({}, state, looks[cv.dataset.id]), Object.assign({ W: 1080, H: 1440, grainScale: 0.4 }, zoom));
+      render(cv, Object.assign({}, state, UNMOVED, looks[cv.dataset.id]), Object.assign({ W: 1080, H: 1440, grainScale: 0.4 }, zoom));
     });
   }
 
-  // Drag to pan in detail view.
+  // Drag in detail view looks around the wallpaper at 1:1. Drag in the full view moves the design
+  // itself (except grid shapes, whose whole tiles stay put): the saved wallpaper is what's shown.
+  const canMove = () => !isGrid();
+  const isMoved = () => canMove() && (state.panX !== 0 || state.panY !== 0);
+  function syncMove() {
+    device.classList.toggle("can-move", state.view !== "detail" && canMove());
+    $("recenter").hidden = state.view === "detail" || !isMoved();
+    $("recenter").classList.toggle("compact", preview.clientWidth < 220);
+  }
   let drag = null;
   preview.addEventListener("pointerdown", (e) => {
-    if (state.view !== "detail") return;
-    drag = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
+    if (state.view !== "detail" && !canMove()) return;
+    drag = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y, mx: state.panX, my: state.panY, moved: false };
     preview.setPointerCapture(e.pointerId);
   });
   preview.addEventListener("pointermove", (e) => {
     if (!drag) return;
-    const { w, h } = dims(), dpr = window.devicePixelRatio || 1;
-    pan.x = Math.max(0, Math.min(1, drag.px - (e.clientX - drag.x) * dpr / w));
-    pan.y = Math.max(0, Math.min(1, drag.py - (e.clientY - drag.y) * dpr / h));
+    const { w, h } = dims();
+    if (state.view === "detail") {
+      const dpr = window.devicePixelRatio || 1;
+      pan.x = Math.max(0, Math.min(1, drag.px - (e.clientX - drag.x) * dpr / w));
+      pan.y = Math.max(0, Math.min(1, drag.py - (e.clientY - drag.y) * dpr / h));
+    } else {
+      if (!drag.moved) { checkpoint(); drag.moved = true; }
+      // CSS px → wallpaper px → design-scale units (the renderer's camera, see camera() in render.js).
+      const f = w / preview.clientWidth / (state.size * Math.min(w, h) / 1080);
+      state.panX = Math.max(-400, Math.min(400, drag.mx - (e.clientX - drag.x) * f));
+      state.panY = Math.max(-400, Math.min(400, drag.my - (e.clientY - drag.y) * f));
+      syncMove();
+    }
     drawLive(false);
   });
-  const endDrag = () => { drag = null; };
+  // Release the capture explicitly so the next tap (e.g. on "Original position") reaches its target.
+  const endDrag = (e) => { drag = null; if (preview.hasPointerCapture && preview.hasPointerCapture(e.pointerId)) preview.releasePointerCapture(e.pointerId); };
+  preview.addEventListener("dblclick", () => { if (isMoved()) recenter(); });
+  function recenter() {
+    checkpoint(); state.panX = 0; state.panY = 0; syncMove(); draw(false);
+    setStatus(t("recentered"), { undo: true });
+  }
+  $("recenter").addEventListener("click", recenter);
   preview.addEventListener("pointerup", endDrag);
   preview.addEventListener("pointercancel", endDrag);
 
@@ -567,7 +597,7 @@
     $("panel").addEventListener("submit", (e) => e.preventDefault());
     if ("ResizeObserver" in window) new ResizeObserver(() => draw(false)).observe(document.querySelector(".stage"));
     else window.addEventListener("resize", () => draw(false));
-    window.addEventListener("hashchange", () => { const h = readHash(); if (h) { Object.assign(state, h); sanitize(); syncInputs(); draw(); } });
+    window.addEventListener("hashchange", () => { const h = readHash(); if (h) { Object.assign(state, UNMOVED, h); sanitize(); syncInputs(); draw(); } });
     setInterval(() => { if (state.mock) updateClock(); }, 20000);
   }
 
@@ -582,7 +612,7 @@
       palette: pal, layers: Math.min(10, paletteLength(pal)), bottomAuto: true, dotAuto: true, tiles: 0, tilesCut: false,
       size: style === "pattern" ? Math.round(14 + Math.random() * 26) : Math.round(15 + Math.random() * 15),
       dotSize: Math.round(25 + Math.random() * 30), contrast: Math.round(60 + Math.random() * 40),
-      relief: Math.random() < 0.35 ? Math.round(40 + Math.random() * 50) : 0,
+      relief: Math.random() < 0.35 ? Math.round(40 + Math.random() * 50) : 0, panX: 0, panY: 0,
     });
     syncInputs(); draw();
     setStatus(t("randomized"), { undo: true });
@@ -629,7 +659,7 @@
       const open = document.createElement("button"); open.type = "button"; open.className = "open"; open.setAttribute("aria-label", t("favOpen", i + 1));
       const img = document.createElement("img"); img.src = typeof f.t === "string" && f.t.startsWith("data:image/") ? f.t : ""; img.alt = "";
       open.append(img);
-      open.addEventListener("click", () => { checkpoint(); Object.assign(state, f.s); sanitize(); syncInputs(); draw(); setStatus(t("favApplied"), { undo: true }); });
+      open.addEventListener("click", () => { checkpoint(); Object.assign(state, UNMOVED, f.s); sanitize(); syncInputs(); draw(); setStatus(t("favApplied"), { undo: true }); });
       const del = document.createElement("button"); del.type = "button"; del.className = "del"; del.textContent = "×"; del.setAttribute("aria-label", t("favDel", i + 1));
       del.addEventListener("click", () => { const all = loadFavs(); all.splice(i, 1); storeFavs(all); renderFavs(); });
       wrap.append(open, del); return wrap;
