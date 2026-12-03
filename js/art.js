@@ -191,6 +191,28 @@ function renderArt(canvas, st, view) {
       break;
     }
 
+    case "capas": {
+      // Layered bands: a dark-to-light ramp of one hue (picked by the seed) in wide, smooth waves
+      // flowing corner to corner. Edges are antialiased from the field's gradient.
+      const nb = Math.max(4, Math.min(9, N)), ink = inks[Math.floor(rng() * inks.length)];
+      const [, a0, b0] = rgbToOklab(ink), C = Math.min(0.14, Math.max(0.05, Math.hypot(a0, b0))), hue = Math.atan2(b0, a0);
+      const L0 = dark ? 0.14 : 0.5, L1 = dark ? 0.76 : 0.95;
+      const band = Array.from({ length: nb }, (_, i) => { const t = i / (nb - 1); return oklchRgb(L0 + (L1 - L0) * t, C * (dark ? 0.75 + 0.25 * t : 1 - 0.45 * t), hue); });
+      // The ramp runs along a diagonal (dark corner to light corner), bent by a broad warp.
+      const ang = (Math.floor(rng() * 4) + 0.5) * Math.PI / 2 + (rng() - 0.5) * 0.5, dx = Math.cos(ang), dy = Math.sin(ang);
+      const span = Math.abs(W * dx) + Math.abs(H * dy), f = makeFbm(rng, 1), sc = 1 / (S * 120), amp = 0.2 + rng() * 0.1; // one octave: broad, clean S-curves
+      const field = (X, Y) => ((X - W / 2) * dx + (Y - H / 2) * dy) / span + 0.5 + amp * f(X * sc, Y * sc);
+      const e = 1 / k;
+      pixels(ctx, canvas, pv, (X, Y, out) => {
+        const t = field(X, Y), g = Math.hypot(field(X + e, Y) - t, field(X, Y + e) - t) * nb; // per canvas px
+        const v = t * nb, i = Math.max(0, Math.min(nb - 1, Math.floor(v))), fr = v - Math.floor(v);
+        const near = fr < 0.5 ? i - 1 : i + 1, w = near < 0 || near >= nb || v < 0 || v >= nb ? 0 : clamp01(0.5 - Math.min(fr, 1 - fr) / Math.max(g, 1e-9));
+        const a = band[i], b = band[near] || a;
+        out[0] = a[0] + (b[0] - a[0]) * w; out[1] = a[1] + (b[1] - a[1]) * w; out[2] = a[2] + (b[2] - a[2]) * w;
+      });
+      break;
+    }
+
     // ---------------- abstract ----------------
     case "liquido": {
       // Marbled ink from nested domain warping.
@@ -372,6 +394,41 @@ function renderArt(canvas, st, view) {
           else lut(clamp01(t0 + 0.42), lc);
           out[0] = bg[0] + (lc[0] - bg[0]) * cov; out[1] = bg[1] + (lc[1] - bg[1]) * cov; out[2] = bg[2] + (lc[2] - bg[2]) * cov;
         } else { out[0] = bg[0]; out[1] = bg[1]; out[2] = bg[2]; }
+      });
+      break;
+    }
+
+
+    case "manchas": {
+      // Organic blobs: smooth islands of flat colour on the ground. A slow second field splits the
+      // plane into curved colour zones (one ink each, kept apart by ground-coloured gutters), and
+      // each island steps inwards in terraces of the same hue, a step closer to the ground's lightness each.
+      const fh = makeFbm(rng, 2), fc = makeFbm(rng, 2), seed = st.seed;
+      const sc = 1 / (S * 40), sz = 1 / (S * 75), K = 3.2, gut = S * 2.2, LV = 2.8, t0 = -0.24, px = 1 / k, e = px;
+      const ground = cols[0], gl = rgbToOklab(ground), inkLab = inks.map(rgbToOklab), cache = new Map();
+      const shade = (z, L) => { // terrace L of zone z, cached
+        const key = z * 8 + Math.min(L, 7);
+        let c = cache.get(key);
+        if (!c) {
+          // Same hue, a step darker per terrace (lighter on a light ground), so the nesting stays clean.
+          const q = inkLab[Math.floor(hash3(z, 3, seed) * inkLab.length)], step = Math.min(L, 7) * (q[0] > gl[0] ? -0.075 : 0.075);
+          c = oklchRgb(Math.max(0.12, Math.min(0.96, q[0] + step)), Math.hypot(q[1], q[2]), Math.atan2(q[2], q[1])); cache.set(key, c);
+        }
+        return c;
+      };
+      pixels(ctx, canvas, pv, (X, Y, out) => {
+        // Colour zone and the distance to its border (in canvas px), from the zone field's gradient.
+        const zf = (x, y) => fc(x * sz, y * sz) * K;
+        const zv = zf(X, Y), z = Math.floor(zv), zr = zv - z;
+        const gz = Math.hypot(zf(X + e, Y) - zv, zf(X, Y + e) - zv);
+        const tg = clamp01(Math.min(zr, 1 - zr) / Math.max(gz, 1e-9) - gut * k / 2 + 0.5); // gutter coverage
+        // Height: shared noise plus a per-zone offset, so islands differ in size from zone to zone.
+        const off = (hash3(z, 7, seed) - 0.5) * 0.3, h = fh(X * sc, Y * sc) + off;
+        const gh = Math.hypot(fh((X + e) * sc, Y * sc) + off - h, fh(X * sc, (Y + e) * sc) + off - h) * LV;
+        const v = (h - t0) * LV, L = Math.floor(v), fr = v - L, near = fr < 0.5 ? L - 1 : L + 1;
+        const col = (l) => (l < 0 ? ground : shade(z, l));
+        const a = col(L), b = col(near), w = clamp01(0.5 - Math.min(fr, 1 - fr) / Math.max(gh, 1e-9));
+        for (let q = 0; q < 3; q++) { const c = a[q] + (b[q] - a[q]) * w; out[q] = ground[q] + (c - ground[q]) * tg; }
       });
       break;
     }

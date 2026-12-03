@@ -129,11 +129,11 @@ const PALETTES = [
 const STYLES = [["pattern", "Patrón"], ["material", "Material"], ["abstract", "Abstracto"], ["gradient", "Degradado"]];
 const ABSTRACTS = [
   ["liquido", "Líquido"], ["papel", "Papel"], ["trazos", "Trazos"],
-  ["vitral", "Vitral"], ["memphis", "Memphis"], ["pulsar", "Pulsar"], ["topografia", "Topográfico"],
+  ["vitral", "Vitral"], ["memphis", "Memphis"], ["pulsar", "Pulsar"], ["topografia", "Topográfico"], ["manchas", "Manchas"],
 ];
 const GRADIENTS = [
   ["malla", "Malla"], ["aurora", "Aurora"], ["orbes", "Orbes"],
-  ["seda", "Seda"], ["horizonte", "Horizonte"], ["lineal", "Lineal"],
+  ["seda", "Seda"], ["horizonte", "Horizonte"], ["lineal", "Lineal"], ["capas", "Capas"],
 ];
 const DESIGNS = { material: SHAPES, abstract: ABSTRACTS, gradient: GRADIENTS };
 const DEFAULT_CUSTOM = ["#1b1f3b", "#53489a", "#e85d75", "#f6a96c", "#f8e1b8", "#fdf6ec"];
