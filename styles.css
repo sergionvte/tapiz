@@ -423,3 +423,9 @@ button.primary:disabled::after {
   button:active:not(:disabled), .pat:active canvas, .style:active canvas, .swatch:hover { transform: none !important; }
 }
 .pip { fill: currentColor; stroke: none; }
+
+/* Es una app, no un documento: sin selección de texto ni zoom por pellizco o doble toque en móvil.
+   Los campos de formulario siguen siendo editables y seleccionables. */
+html { touch-action: pan-x pan-y; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable] { -webkit-user-select: text; user-select: text; }

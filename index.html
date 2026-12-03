@@ -2,7 +2,13 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<script>
+// Sin zoom de página en móvil. iOS Safari ignora user-scalable=no, así que se cancela su gesto de pellizco
+// (solo en pantallas táctiles: en Mac el pellizco del trackpad también dispara gesture*). Los pellizcos
+// propios de la app van por pointer events y no se ven afectados.
+if (navigator.maxTouchPoints > 0) for (const ev of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+</script>
 <meta name="description" content="Crea fondos de pantalla con patrones, formas, arte abstracto y degradados a la resolución exacta de tu pantalla.">
 <meta name="theme-color" content="#eef0f5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0c14" media="(prefers-color-scheme: dark)">
@@ -15,7 +21,7 @@
 <title>Tapiz</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@700&display=swap">
-<link rel="stylesheet" href="styles.css?v=44">
+<link rel="stylesheet" href="styles.css?v=45">
 </head>
 <body>
 <div class="app">
