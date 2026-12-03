@@ -400,35 +400,55 @@ function renderArt(canvas, st, view) {
 
 
     case "manchas": {
-      // Organic blobs: smooth islands of flat colour on the ground. A slow second field splits the
-      // plane into curved colour zones (one ink each, kept apart by ground-coloured gutters), and
-      // each island steps inwards in terraces of the same hue, a step closer to the ground's lightness each.
-      const fh = makeFbm(rng, 2), fc = makeFbm(rng, 2), seed = st.seed;
-      const sc = 1 / (S * 40), sz = 1 / (S * 75), K = 3.2, gut = S * 2.2, LV = 2.8, t0 = -0.24, px = 1 / k, e = px;
-      const ground = cols[0], gl = rgbToOklab(ground), inkLab = inks.map(rgbToOklab), cache = new Map();
-      const shade = (z, L) => { // terrace L of zone z, cached
-        const key = z * 8 + Math.min(L, 7);
-        let c = cache.get(key);
+      // Organic blobs: smooth hills scattered on a jittered grid, each in one ink. Every hill is cut
+      // into flat terraces of its own hue (nested lobed shapes), a pixel belongs to the highest hill,
+      // and neighbouring hills are kept apart by gaps of the ground colour.
+      const fw = makeFbm(rng, 2), fn = makeFbm(rng, 2), seed = st.seed;
+      const G = S * 34, A = G * 0.32, sw = 1 / (G * 1.7), sn = 1 / (G * 0.85), LV = 3, gut = S * 2.6; // big, softly lobed hills
+      const ground = cols[0], gl = rgbToOklab(ground), inkLab = inks.map(rgbToOklab), hills = new Map(), shades = new Map();
+      const hill = (i, j) => {
+        const key = i * 100003 + j;
+        let H = hills.get(key);
+        if (H === undefined) {
+          const r = (q) => hash3(i * 7 + q, j * 13 - q, seed);
+          H = r(0) < 0.1 ? null : { x: (i + 0.15 + 0.7 * r(1)) * G, y: (j + 0.15 + 0.7 * r(2)) * G, R: G * (0.36 + 0.5 * r(3)),
+            ox: r(4) * 60, oy: r(5) * 60, ink: inkLab[Math.floor(r(6) * inkLab.length)], key };
+          hills.set(key, H);
+        }
+        return H;
+      };
+      const shade = (H, L) => { // terrace L of a hill: same hue, a step closer to the ground's lightness each
+        const key = H.key * 8 + Math.min(L, 7);
+        let c = shades.get(key);
         if (!c) {
-          // Same hue, a step darker per terrace (lighter on a light ground), so the nesting stays clean.
-          const q = inkLab[Math.floor(hash3(z, 3, seed) * inkLab.length)], step = Math.min(L, 7) * (q[0] > gl[0] ? -0.075 : 0.075);
-          c = oklchRgb(Math.max(0.12, Math.min(0.96, q[0] + step)), Math.hypot(q[1], q[2]), Math.atan2(q[2], q[1])); cache.set(key, c);
+          const q = H.ink, step = Math.min(L, 7) * (q[0] > gl[0] ? -0.08 : 0.07);
+          c = oklchRgb(Math.max(0.12, Math.min(0.96, q[0] + step)), Math.hypot(q[1], q[2]), Math.atan2(q[2], q[1])); shades.set(key, c);
         }
         return c;
       };
       pixels(ctx, canvas, pv, (X, Y, out) => {
-        // Colour zone and the distance to its border (in canvas px), from the zone field's gradient.
-        const zf = (x, y) => fc(x * sz, y * sz) * K;
-        const zv = zf(X, Y), z = Math.floor(zv), zr = zv - z;
-        const gz = Math.hypot(zf(X + e, Y) - zv, zf(X, Y + e) - zv);
-        const tg = clamp01(Math.min(zr, 1 - zr) / Math.max(gz, 1e-9) - gut * k / 2 + 0.5); // gutter coverage
-        // Height: shared noise plus a per-zone offset, so islands differ in size from zone to zone.
-        const off = (hash3(z, 7, seed) - 0.5) * 0.3, h = fh(X * sc, Y * sc) + off;
-        const gh = Math.hypot(fh((X + e) * sc, Y * sc) + off - h, fh(X * sc, (Y + e) * sc) + off - h) * LV;
-        const v = (h - t0) * LV, L = Math.floor(v), fr = v - L, near = fr < 0.5 ? L - 1 : L + 1;
-        const col = (l) => (l < 0 ? ground : shade(z, l));
-        const a = col(L), b = col(near), w = clamp01(0.5 - Math.min(fr, 1 - fr) / Math.max(gh, 1e-9));
-        for (let q = 0; q < 3; q++) { const c = a[q] + (b[q] - a[q]) * w; out[q] = ground[q] + (c - ground[q]) * tg; }
+        const wx = X + A * fw(X * sw, Y * sw), wy = Y + A * fw(X * sw + 5.2, Y * sw - 3.1);
+        const ci = Math.floor(wx / G), cj = Math.floor(wy / G);
+        let h1 = -9, h2 = -9, H1 = null, H2 = null;
+        for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
+          const H = hill(i, j);
+          if (!H) continue;
+          const d = Math.hypot(wx - H.x, wy - H.y) / H.R;
+          if (d > 1.4) continue; // too far for the lobes to reach
+          const h = 1 - d + 0.3 * fn(wx * sn + H.ox, wy * sn + H.oy);
+          if (h > h1) { h2 = h1; H2 = H1; h1 = h; H1 = H; } else if (h > h2) { h2 = h; H2 = H; }
+        }
+        if (!H1 || h1 < -0.2) { out[0] = ground[0]; out[1] = ground[1]; out[2] = ground[2]; return; }
+        // Distance inside the blob, in wallpaper px: to its outer edge (height 0, slope ~1/R) and to
+        // the gap with the next hill (heights part at ~1/R1 + 1/R2 per px), joined with a smooth min
+        // so every corner is rounded. Terraces are steps of that distance, so they follow the curves.
+        const dEdge = h1 * H1.R, dGap = H2 ? (h1 - h2) / (1 / H1.R + 1 / H2.R) - gut / 2 : 1e9;
+        const step = H1.R / LV, rad = step * 1.4; // rounding about a terrace wide: no creases inside
+        const hm = Math.max(rad - Math.abs(dEdge - dGap), 0) / rad, D = Math.min(dEdge, dGap) - hm * hm * rad / 4;
+        const v = D / step, L = Math.floor(v), fr = v - L, near = fr < 0.5 ? L - 1 : L + 1;
+        const col = (l) => (l < 0 ? ground : shade(H1, l));
+        const a = col(L), b = col(near), w = clamp01(0.5 - Math.min(fr, 1 - fr) * step * k);
+        for (let q = 0; q < 3; q++) out[q] = a[q] + (b[q] - a[q]) * w;
       });
       break;
     }
