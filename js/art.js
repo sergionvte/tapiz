@@ -400,55 +400,66 @@ function renderArt(canvas, st, view) {
 
 
     case "manchas": {
-      // Organic blobs: smooth hills scattered on a jittered grid, each in one ink. Every hill is cut
-      // into flat terraces of its own hue (nested lobed shapes), a pixel belongs to the highest hill,
-      // and neighbouring hills are kept apart by gaps of the ground colour.
-      const fw = makeFbm(rng, 2), fn = makeFbm(rng, 2), seed = st.seed;
-      const G = S * 34, A = G * 0.32, sw = 1 / (G * 1.7), sn = 1 / (G * 0.85), LV = 3, gut = S * 2.6; // big, softly lobed hills
+      // Lava-lamp terrain: soft round hills (a sum of Gaussian bumps, so close ones melt together)
+      // on a gently warped plane, cut into wide flat rings. Each hill takes one ink; its rings get
+      // darker and richer towards the centre. The ground fills the valleys between hill groups.
+      const fw = makeFbm(rng, 2), fn = makeFbm(rng, 2), fz = makeFbm(rng, 2), seed = st.seed;
+      const G = S * 44, A = G * 0.45, sw = 1 / (G * 1.15), sn = 1 / G, sz = 1 / (G * 2.2);
+      const step = 0.22, t0 = 0.3, gut = S * 4, rad = S * 6, nI = inks.length;
       const ground = cols[0], gl = rgbToOklab(ground), inkLab = inks.map(rgbToOklab), hills = new Map(), shades = new Map();
       const hill = (i, j) => {
         const key = i * 100003 + j;
         let H = hills.get(key);
         if (H === undefined) {
           const r = (q) => hash3(i * 7 + q, j * 13 - q, seed);
-          H = r(0) < 0.1 ? null : { x: (i + 0.15 + 0.7 * r(1)) * G, y: (j + 0.15 + 0.7 * r(2)) * G, R: G * (0.36 + 0.5 * r(3)),
-            ox: r(4) * 60, oy: r(5) * 60, ink: inkLab[Math.floor(r(6) * inkLab.length)], key };
+          const x = (i + 0.15 + 0.7 * r(1)) * G, y = (j + 0.15 + 0.7 * r(2)) * G, R = G * (0.42 + 0.4 * r(3));
+          // Ink from a slow field sampled at the hill, so neighbours that melt together usually share it.
+          const ink = Math.min(nI - 1, Math.floor(clamp01(0.5 + 0.9 * fz(x * sz, y * sz)) * nI));
+          H = r(0) < 0.1 ? null : { x, y, inv: 2 / (R * R), ink };
           hills.set(key, H);
         }
         return H;
       };
-      const shade = (H, L) => { // terrace L of a hill: same hue, a step closer to the ground's lightness each
-        const key = H.key * 8 + Math.min(L, 7);
+      const dark = gl[0] < 0.5;
+      const shade = (ink, n) => { // ring n (0 = outer): darker (lighter on a light ground) and richer inwards
+        n = Math.min(n, 3); // at most four rings: the centre stays a broad flat blob
+        const key = ink * 4 + n;
         let c = shades.get(key);
         if (!c) {
-          const q = H.ink, step = Math.min(L, 7) * (q[0] > gl[0] ? -0.08 : 0.07);
-          c = oklchRgb(Math.max(0.12, Math.min(0.96, q[0] + step)), Math.hypot(q[1], q[2]), Math.atan2(q[2], q[1])); shades.set(key, c);
+          const q = inkLab[ink], C = Math.hypot(q[1], q[2]);
+          const Lc = dark ? Math.max(gl[0] + 0.05, q[0] - 0.085 * n) : Math.min(gl[0] - 0.04, q[0] + 0.06 * n);
+          c = oklchRgb(Lc, Math.min(0.2, C * (1 + 0.12 * n)), Math.atan2(q[2], q[1])); shades.set(key, c);
         }
         return c;
       };
       pixels(ctx, canvas, pv, (X, Y, out) => {
         const wx = X + A * fw(X * sw, Y * sw), wy = Y + A * fw(X * sw + 5.2, Y * sw - 3.1);
         const ci = Math.floor(wx / G), cj = Math.floor(wy / G);
-        let h1 = -9, h2 = -9, H1 = null, H2 = null;
+        let h = 0.07 * fn(wx * sn, wy * sn), gx = 0, gy = 0, b1 = 0, b2 = 0, H1 = null, H2 = null;
         for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
           const H = hill(i, j);
           if (!H) continue;
-          const d = Math.hypot(wx - H.x, wy - H.y) / H.R;
-          if (d > 1.4) continue; // too far for the lobes to reach
-          const h = 1 - d + 0.3 * fn(wx * sn + H.ox, wy * sn + H.oy);
-          if (h > h1) { h2 = h1; H2 = H1; h1 = h; H1 = H; } else if (h > h2) { h2 = h; H2 = H; }
+          const dx = wx - H.x, dy = wy - H.y, b = Math.exp(-(dx * dx + dy * dy) * H.inv);
+          h += b; gx -= 2 * b * dx * H.inv; gy -= 2 * b * dy * H.inv;
+          if (b > b1) { b2 = b1; H2 = H1; b1 = b; H1 = H; } else if (b > b2) { b2 = b; H2 = H; }
         }
-        if (!H1 || h1 < -0.2) { out[0] = ground[0]; out[1] = ground[1]; out[2] = ground[2]; return; }
-        // Distance inside the blob, in wallpaper px: to its outer edge (height 0, slope ~1/R) and to
-        // the gap with the next hill (heights part at ~1/R1 + 1/R2 per px), joined with a smooth min
-        // so every corner is rounded. Terraces are steps of that distance, so they follow the curves.
-        const dEdge = h1 * H1.R, dGap = H2 ? (h1 - h2) / (1 / H1.R + 1 / H2.R) - gut / 2 : 1e9;
-        const step = H1.R / LV, rad = step * 1.4; // rounding about a terrace wide: no creases inside
-        const hm = Math.max(rad - Math.abs(dEdge - dGap), 0) / rad, D = Math.min(dEdge, dGap) - hm * hm * rad / 4;
-        const v = D / step, L = Math.floor(v), fr = v - L, near = fr < 0.5 ? L - 1 : L + 1;
-        const col = (l) => (l < 0 ? ground : shade(H1, l));
-        const a = col(L), b = col(near), w = clamp01(0.5 - Math.min(fr, 1 - fr) * step * k);
-        for (let q = 0; q < 3; q++) out[q] = a[q] + (b[q] - a[q]) * w;
+        if (!H1) { out[0] = ground[0]; out[1] = ground[1]; out[2] = ground[2]; return; }
+        const gh = Math.hypot(gx, gy);
+        // Distance (wallpaper px) to the valley edge, and to the channel between hills of different
+        // inks (where their bumps are equal: ln b1 = ln b2), joined with a smooth min: round corners.
+        const dE = (h - t0) / Math.max(gh, 1e-12);
+        let dG = 1e9;
+        if (H2 && H2.ink !== H1.ink && b2 > 1e-6) {
+          const ax = -2 * H1.inv * (wx - H1.x) + 2 * H2.inv * (wx - H2.x), ay = -2 * H1.inv * (wy - H1.y) + 2 * H2.inv * (wy - H2.y);
+          dG = Math.log(b1 / b2) / Math.max(Math.hypot(ax, ay), 1e-12) - gut / 2;
+        }
+        const hm = Math.max(rad - Math.abs(dE - dG), 0) / rad, D = Math.min(dE, dG) - hm * hm * rad / 4;
+        const cover = clamp01(D * k + 0.5); // inside the blob
+        // Rings: flat steps of the height, antialiased with its slope.
+        const v = Math.max(0, (h - t0) / step), L = Math.floor(v), fr = v - L, near = fr < 0.5 ? L - 1 : L + 1;
+        const g = gh / step / k, w = near < 0 || (L >= 3 && near > 3) ? 0 : clamp01(0.5 - Math.min(fr, 1 - fr) / Math.max(g, 1e-9));
+        const a = shade(H1.ink, L), c2 = shade(H1.ink, Math.max(0, near));
+        for (let q = 0; q < 3; q++) { const c = a[q] + (c2[q] - a[q]) * w; out[q] = ground[q] + (c - ground[q]) * cover; }
       });
       break;
     }
