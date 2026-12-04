@@ -14,14 +14,24 @@ if (navigator.maxTouchPoints > 0) for (const ev of ["gesturestart", "gesturechan
 <meta name="theme-color" content="#0b0c14" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tapiz">
-<link rel="icon" href="favicon.ico?v=47" sizes="48x48">
-<link rel="icon" href="icon.svg?v=47" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-180.png?v=47">
+<link rel="icon" href="favicon.ico?v=48" sizes="48x48">
+<link rel="icon" href="icon.svg?v=48" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png?v=48">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Tapiz</title>
+<!-- Link previews (WhatsApp, iMessage, X…). Crawlers never see the #d=… design, so the preview is the generic cover. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tapiz">
+<meta property="og:description" content="Fondos de pantalla con patrones, formas, arte abstracto y degradados, a la resolución exacta de tu pantalla.">
+<meta property="og:url" content="https://sergionvte.github.io/tapiz/">
+<meta property="og:image" content="https://sergionvte.github.io/tapiz/cover.webp">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@700&display=swap">
-<link rel="stylesheet" href="styles.css?v=47">
+<link rel="stylesheet" href="styles.css?v=48">
 </head>
 <body>
 <div class="app">
@@ -170,13 +180,21 @@ if (navigator.maxTouchPoints > 0) for (const ev of ["gesturestart", "gesturechan
           </div>
           <div class="stack"><button type="button" class="ghost small" id="rotate">Girar orientación</button></div>
         </fieldset>
+        <fieldset class="group" data-tab="screen">
+          <legend>Formato</legend>
+          <div class="seg full" role="radiogroup" aria-label="Formato de imagen">
+            <input type="radio" name="format" id="fmtPng" value="png"><label for="fmtPng">PNG</label>
+            <input type="radio" name="format" id="fmtWebp" value="webp"><label for="fmtWebp">WebP</label>
+          </div>
+          <p class="hint" id="formatHint"></p>
+        </fieldset>
 
         <!-- Favoritos -->
         <fieldset class="group" data-tab="fav">
           <legend class="sr-only">Favoritos</legend>
           <div class="btns">
             <button type="button" class="ghost small wide" id="favAdd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Guardar este diseño</button>
-            <button type="button" class="ghost small" id="share">Copiar enlace</button>
+            <button type="button" class="ghost small" id="share"><span id="shareLabel">Copiar enlace</span></button>
             <button type="button" class="ghost small" id="reset">Restaurar fondo original</button>
           </div>
           <div class="favs" id="favs"></div>
@@ -185,7 +203,7 @@ if (navigator.maxTouchPoints > 0) for (const ev of ["gesturestart", "gesturechan
       </form>
 
       <div class="actions">
-        <button type="button" class="primary" id="save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span>Guardar PNG</span></button>
+        <button type="button" class="primary" id="save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span id="saveLabel">Guardar PNG</span></button>
         <button type="button" class="ghost" id="newShape3" title="Genera otra versión del mismo diseño"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5"/></svg><span class="lbl">Variar</span></button>
         <button type="button" class="ghost" id="random" title="Combinación aleatoria"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5"/><circle class="pip" cx="9" cy="9" r="1.3"/><circle class="pip" cx="12" cy="12" r="1.3"/><circle class="pip" cx="15" cy="15" r="1.3"/></svg><span class="lbl">Sorpréndeme</span></button>
         <div class="toast" id="toast">
@@ -205,12 +223,12 @@ if (navigator.maxTouchPoints > 0) for (const ev of ["gesturestart", "gesturechan
   </div>
 </div>
 
-<script src="js/i18n.js?v=47"></script>
-<script src="js/data.js?v=47"></script>
-<script src="js/noise.js?v=47"></script>
-<script src="js/render.js?v=47"></script>
-<script src="js/art.js?v=47"></script>
-<script src="js/heic.js?v=47"></script>
-<script src="js/app.js?v=47"></script>
+<script src="js/i18n.js?v=48"></script>
+<script src="js/data.js?v=48"></script>
+<script src="js/noise.js?v=48"></script>
+<script src="js/render.js?v=48"></script>
+<script src="js/art.js?v=48"></script>
+<script src="js/heic.js?v=48"></script>
+<script src="js/app.js?v=48"></script>
 </body>
 </html>
