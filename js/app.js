@@ -32,6 +32,7 @@
 
   function sanitize() {
     const has = (list, id) => list.some(([x]) => x === id);
+    if (state.format !== "webp") state.format = "png";
     if (!has(STYLES, state.style)) state.style = "pattern";
     if (!has(PATTERNS, state.pattern)) state.pattern = "perforado";
     if (!has(SHAPES, state.shape)) state.shape = "bauhaus";
@@ -436,6 +437,12 @@
     syncScale();
     $("seedOut").textContent = t("variation", state.seed);
     $("newShape3").title = state.style === "pattern" ? t("otherTitle") : t("varyTitle");
+    const f = fmt();
+    $("fmtPng").checked = f.ext === "png"; $("fmtWebp").checked = f.ext === "webp";
+    $("fmtWebp").disabled = !WEBP;
+    $("formatHint").textContent = !WEBP ? t("webpNo") : f.ext === "webp" ? t("fmtWebp") : t("fmtPng");
+    $("saveLabel").textContent = t("saveAs", f.label);
+    $("shareLabel").textContent = canShareFiles ? t("shareBtn") : t("copyBtn");
     document.querySelectorAll(".tabs button").forEach((b) => { b.tabIndex = b.dataset.tab === state.tab ? 0 : -1; });
     $("panel").setAttribute("aria-labelledby", "tab-" + state.tab);
     paintStrips();
@@ -590,6 +597,7 @@
     $("pairRow").hidden = !isTouch;
     if (!isTouch) heicSupported(3840, 2160).then((ok) => { $("dynRow").hidden = !ok; });
     $("favAdd").addEventListener("click", addFav);
+    document.querySelectorAll('input[name="format"]').forEach((r) => r.addEventListener("change", (e) => { state.format = e.target.value; syncInputs(); persist(); }));
     $("share").addEventListener("click", share);
     $("sheetClose").addEventListener("click", closeSheet);
     $("sheet").addEventListener("click", (e) => { if (e.target.id === "sheet") closeSheet(); });
@@ -675,16 +683,53 @@
       return raw && typeof raw === "object" ? Object.fromEntries(DESIGN_KEYS.filter((k) => k in raw).map((k) => [k, raw[k]])) : null;
     } catch (e) { return null; }
   }
+  // Share: where the system share sheet takes files, it gets the wallpaper (in the chosen format)
+  // plus the design link; elsewhere the link is copied. Link previews can't show the design
+  // itself: crawlers never see the #d=… part of the URL.
+  async function copyLink(url) {
+    try { await navigator.clipboard.writeText(url); setStatus(t("linkCopied")); }
+    catch (e) { setStatus(t("linkManual")); }
+  }
   async function share() {
     const url = location.origin + location.pathname + "#d=" + encode(designState());
     history.replaceState(null, "", url);
-    try { await navigator.clipboard.writeText(url); setStatus(t("linkCopied")); }
-    catch (e) { setStatus(t("linkManual")); }
+    if (!canShareFiles) return copyLink(url);
+    const btn = $("share"), { w, h } = dims();
+    btn.disabled = true; $("busy").hidden = false; setStatus(t("generating", w, h), { ms: 0 });
+    await new Promise((r) => setTimeout(r, 40));
+    try {
+      const { blob, filename, f } = await exportImage();
+      const data = { files: [new File([blob], filename, { type: f.mime })], title: "Tapiz", url };
+      if (!navigator.canShare(data)) return await copyLink(url);
+      try { await navigator.share(data); setStatus(t("sharedLink")); }
+      catch (err) {
+        if (err && err.name === "AbortError") { setStatus(t("cancelled")); return; }
+        await copyLink(url); openSheet(blob); // share sheet refused (e.g. activation expired): link copied + image to save
+      }
+    } catch (e) {
+      setStatus(t("failed"), { ms: 6000 });
+    } finally { btn.disabled = false; $("busy").hidden = true; }
   }
 
   // ---------- export ----------
   let sheetUrl = null;
   const isTouch = (navigator.maxTouchPoints || 0) > 0 && matchMedia("(pointer: coarse)").matches;
+  // WebP export needs canvas WebP encoding: Chrome, Edge and Firefox have it; Safari (and so every
+  // iPhone/iPad browser) silently returns PNG instead, so the option is disabled there.
+  const WEBP = (() => { try { const c = document.createElement("canvas"); c.width = c.height = 2; return c.toDataURL("image/webp").startsWith("data:image/webp"); } catch (e) { return false; } })();
+  const FORMATS = { png: { mime: "image/png", ext: "png", label: "PNG" }, webp: { mime: "image/webp", ext: "webp", label: "WebP", q: 0.95 } };
+  function fmt() { return FORMATS[state.format === "webp" && WEBP ? "webp" : "png"]; }
+  const toBlobAs = (cv, f) => new Promise((res, rej) => cv.toBlob((b) => (b && b.type === f.mime ? res(b) : rej(new Error("toBlob"))), f.mime, f.q));
+  const canShareFiles = (() => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File(["x"], "t.png", { type: "image/png" })] })); } catch (e) { return false; } })();
+  const designTag = () => state.style === "pattern" ? state.pattern : `${currentDesign()}-${state.palette}`;
+  // Full-resolution render of the current design (optionally in the other theme) in the chosen format.
+  async function exportImage(theme = state.theme) {
+    const { w, h } = dims(), f = fmt();
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    render(cv, Object.assign(renderState(), { theme }), { W: w, H: h });
+    const blob = await toBlobAs(cv, f);
+    return { blob, f, filename: `tapiz-${designTag()}-${theme === "dark" ? t("dark") : t("light")}-${w}x${h}.${f.ext}` };
+  }
 
   async function save() {
     const btn = $("save");
@@ -692,13 +737,9 @@
     btn.disabled = true; btn.setAttribute("aria-busy", "true"); $("busy").hidden = false; setStatus(t("generating", w, h), { ms: 0 });
     await new Promise((r) => setTimeout(r, 40));
     try {
-      const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
-      render(cv, renderState(), { W: w, H: h });
-      const blob = await new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error("toBlob"))), "image/png"));
-      const tag = state.style === "pattern" ? state.pattern : `${currentDesign()}-${state.palette}`;
-      const filename = `tapiz-${tag}-${state.theme === "dark" ? t("dark") : t("light")}-${w}x${h}.png`;
+      const { blob, filename, f } = await exportImage();
       if (isTouch && navigator.canShare) {
-        const file = new File([blob], filename, { type: "image/png" });
+        const file = new File([blob], filename, { type: f.mime });
         if (navigator.canShare({ files: [file] })) {
           try {
             await navigator.share({ files: [file] });
@@ -733,7 +774,7 @@
         render(cv, Object.assign(renderState(), { theme }), { W: w, H: h }); return cv;
       };
       const blob = await makeDynamicHeic(shot("light"), shot("dark"));
-      const tag = state.style === "pattern" ? state.pattern : `${currentDesign()}-${state.palette}`;
+      const tag = designTag();
       const filename = `tapiz-${tag}-${EN ? "dynamic" : "dinamico"}-${w}x${h}.heic`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -745,20 +786,17 @@
     } finally { btn.disabled = false; $("busy").hidden = true; }
   }
 
-  // Light + dark PNGs of the same design: shared together on phones (one "Save 2 images"), downloaded elsewhere.
+  // Light + dark versions of the same design (PNG or WebP): shared together on phones (one "Save 2 images"), downloaded elsewhere.
   async function savePair() {
     const btn = $("savePair");
     const { w, h } = dims();
     btn.disabled = true; $("busy").hidden = false; setStatus(t("pairGenerating", w, h), { ms: 0 });
     await new Promise((r) => setTimeout(r, 40));
     try {
-      const tag = state.style === "pattern" ? state.pattern : `${currentDesign()}-${state.palette}`;
       const files = [];
       for (const theme of ["light", "dark"]) {
-        const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
-        render(cv, Object.assign(renderState(), { theme }), { W: w, H: h });
-        const blob = await new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error("toBlob"))), "image/png"));
-        files.push(new File([blob], `tapiz-${tag}-${t(theme)}-${w}x${h}.png`, { type: "image/png" }));
+        const { blob, filename, f } = await exportImage(theme);
+        files.push(new File([blob], filename, { type: f.mime }));
       }
       if (navigator.canShare && navigator.canShare({ files })) {
         try { await navigator.share({ files }); setStatus(t("shared")); return; }
