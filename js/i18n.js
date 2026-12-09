@@ -83,8 +83,9 @@ const NAMES_EN = {
   colcha: "Quilt", abanicos: "Fans", petalos: "Petals", azulejo: "Tiles", eclipses: "Eclipses", oleaje: "Swell",
   cubos: "Cubes", trama: "Line screen",
   // abstract & gradients
-  liquido: "Liquid", papel: "Paper", trazos: "Strokes", vitral: "Stained glass", memphis: "Memphis", pulsar: "Pulsar", topografia: "Topographic", manchas: "Blobs", capas: "Layers",
-  malla: "Mesh", aurora: "Aurora", orbes: "Orbs", seda: "Silk", horizonte: "Horizon", lineal: "Linear",
+  liquido: "Liquid", papel: "Paper", memphis: "Memphis", topografia: "Topographic", capas: "Layers",
+  malla: "Mesh", aurora: "Aurora", orbes: "Orbs", seda: "Silk", lineal: "Linear",
+  granulado: "Grainy", halo: "Halo", holografico: "Holographic", campos: "Colour fields", mercurio: "Liquid metal",
   // palettes
   costa: "Coast", atardecer: "Sunset", retro: "Retro", oceano: "Ocean", bosque: "Forest", lavanda: "Lavender", neon: "Neon",
   menta: "Mint", arena: "Sand", sorbete: "Sorbet", mediterraneo: "Mediterranean", miel: "Honey", granada: "Pomegranate",

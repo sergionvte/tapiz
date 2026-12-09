@@ -29,26 +29,52 @@ function hash3(i, j, n) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+// Palette lookup in Oklab (L, a, b), eased between stops: for styles that adjust lightness or mix
+// colours themselves before converting to RGB with oklabInto.
+function makeLabLut(cols, size = 512) {
+  const labs = cols.map(rgbToOklab), n = Math.max(1, labs.length - 1), t = new Float32Array(size * 3), last = size - 1;
+  for (let i = 0; i < size; i++) {
+    const x = i / last * n, k = Math.min(n - 1, Math.floor(x)), a = labs[k], b = labs[Math.min(labs.length - 1, k + 1)];
+    let f = x - k; f = f * f * (3 - 2 * f);
+    for (let q = 0; q < 3; q++) t[i * 3 + q] = a[q] + (b[q] - a[q]) * f;
+  }
+  return (u, out) => {
+    const x = u <= 0 ? 0 : u >= 1 ? last : u * last, i = Math.min(last - 1, x | 0), f = x - i, a = i * 3;
+    out[0] = t[a] + (t[a + 3] - t[a]) * f; out[1] = t[a + 1] + (t[a + 4] - t[a + 1]) * f; out[2] = t[a + 2] + (t[a + 5] - t[a + 2]) * f;
+  };
+}
+
+// Up to n colours spread evenly over the palette (the app interpolates palettes to many layers,
+// and blending every in-between shade only muddies a gradient).
+function spread(cols, n) {
+  if (cols.length <= n) return cols.slice();
+  return Array.from({ length: n }, (_, i) => cols[Math.round(i * (cols.length - 1) / (n - 1))]);
+}
+
 // Soft mesh gradient: palette colours at well-spread points, blended with Gaussian weights in Oklab.
+// The blend keeps the colours' own chroma (up to double the plain mix), so where two hues meet the
+// gradient passes through a clean in-between hue instead of a grey, muddy zone.
 function makeMesh(rng, cols, W, H, S) {
-  const labs = cols.map(rgbToOklab), n = labs.length, g = Math.ceil(Math.sqrt(n));
+  const labs = spread(cols, 6).map(rgbToOklab), n = labs.length, g = Math.ceil(Math.sqrt(n));
   const cells = Array.from({ length: g * g }, (_, i) => i);
   for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
   const pts = labs.map((_, i) => {
     const c = cells[i], cx = c % g, cy = Math.floor(c / g);
     return [((cx + 0.2 + 0.6 * rng()) / g * 1.1 - 0.05) * W, ((cy + 0.2 + 0.6 * rng()) / g * 1.1 - 0.05) * H];
   });
-  const sigma = 0.62 * Math.max(W, H) / g, inv = 1 / (2 * sigma * sigma);
+  const chroma = labs.map((q) => Math.hypot(q[1], q[2]));
+  const sigma = 0.5 * Math.max(W, H) / g, inv = 1 / (2 * sigma * sigma);
   const wa = makeFbm(rng, 3), wb = makeFbm(rng, 3), sc = 1 / (S * 70), A = S * 14, d2 = new Float64Array(n);
   return (X, Y, out) => {
     const x = X + A * wa(X * sc, Y * sc), y = Y + A * wb(X * sc + 4.1, Y * sc - 2.3);
-    let L = 0, a = 0, b = 0, ws = 1e-12, m = Infinity;
+    let L = 0, a = 0, b = 0, C = 0, ws = 1e-12, m = Infinity;
     for (let i = 0; i < n; i++) { const dx = x - pts[i][0], dy = y - pts[i][1]; d2[i] = dx * dx + dy * dy; if (d2[i] < m) m = d2[i]; }
     for (let i = 0; i < n; i++) {
       const w = Math.exp(-(d2[i] - m) * inv); // relative to the nearest point: never all zero far away
-      L += w * labs[i][0]; a += w * labs[i][1]; b += w * labs[i][2]; ws += w;
+      L += w * labs[i][0]; a += w * labs[i][1]; b += w * labs[i][2]; C += w * chroma[i]; ws += w;
     }
-    oklabInto(L / ws, a / ws, b / ws, out);
+    a /= ws; b /= ws; const c = Math.hypot(a, b), boost = Math.min(2, C / ws / Math.max(c, 1e-9));
+    oklabInto(L / ws, a * boost, b * boost, out);
   };
 }
 
@@ -98,7 +124,7 @@ function renderArt(canvas, st, view) {
         let r = 0, g = 0, b = 0, tot = 0;
         for (const c of curt) {
           const dy = Y - (c.base + c.amp * c.shape(X * lam + c.ph, c.ph));
-          let I = dy > 0 ? Math.exp(-(dy * dy) / (c.w * c.w * 0.36)) : Math.exp(dy / (c.w * 6));
+          let I = dy > 0 ? 0.7 * Math.exp(-(dy * dy) / (c.w * c.w * 0.36)) + 0.3 * Math.exp(-dy / (c.w * 3.5)) : Math.exp(dy / (c.w * 6));
           I *= c.gain * (0.6 + 0.4 * clamp01(0.5 + c.fade(X / (S * 70), c.ph))) * (0.9 + 0.1 * c.rays(X / (S * 1.6), Y / (S * 60)));
           const m = clamp01(-dy / (c.w * 6)); tot += I;
           r += (c.hem[0] + (c.top[0] - c.hem[0]) * m) * I; g += (c.hem[1] + (c.top[1] - c.hem[1]) * m) * I; b += (c.hem[2] + (c.top[2] - c.hem[2]) * m) * I;
@@ -125,58 +151,55 @@ function renderArt(canvas, st, view) {
     }
 
     case "orbes": {
-      // Soft out-of-focus orbs blended normally (no additive burn).
+      // Out-of-focus orbs. In the dark theme they add light (screen blending) so overlaps glow; in the
+      // light theme they tint like watercolour (multiply). A few large soft ones, then smaller,
+      // crisper bokeh discs on top.
       toWall();
       const bg = dark ? mix(cols[0], [0, 0, 0], 0.25) : cols[0];
       ctx.fillStyle = css(bg); ctx.fillRect(cx, cy, W, H);
+      ctx.globalCompositeOperation = dark ? "screen" : "multiply";
+      const lumi = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      // In the light theme a multiplied ink must be lighter than its colour to stay soft.
+      const orbInks = inks.filter((c) => Math.abs(lumi(c) - lumi(bg)) > 30);
+      const pool = orbInks.length ? orbInks : inks;
       eachTile(S * 40 + 0.1 * Math.max(W, H), (r, tx, ty) => {
-        const count = 8 + Math.floor(r() * 5);
+        const count = 9 + Math.floor(r() * 5);
         for (let i = 0; i < count; i++) {
-          const x = tx + (r() * 1.2 - 0.1) * W, y = ty + (r() * 1.2 - 0.1) * H, rad = S * (14 + r() * 26);
-          const c = inks[Math.floor(r() * inks.length)], grd = ctx.createRadialGradient(x, y, 0, x, y, rad);
-          for (let q = 0; q <= 8; q++) { const t = q / 8; grd.addColorStop(t, css(c, 0.82 * Math.exp(-3 * t * t) * (1 - t * t))); }
+          const big = i < 5, x = tx + (r() * 1.2 - 0.1) * W, y = ty + (r() * 1.2 - 0.1) * H;
+          const rad = big ? S * (22 + r() * 22) : S * (5 + r() * 9), c = pool[Math.floor(r() * pool.length)];
+          const ink = c, a = dark ? (big ? 0.55 : 0.4) : (big ? 0.7 : 0.5), grd = ctx.createRadialGradient(x, y, 0, x, y, rad);
+          // Big orbs: a Gaussian falloff. Small ones: a flat disc with a slightly brighter rim and a soft edge.
+          for (let q = 0; q <= 10; q++) {
+            const t = q / 10, f = big ? Math.exp(-3.2 * t * t) * (1 - t * t) : (0.75 + 0.25 * t * t) * clamp01((1 - t) / 0.12);
+            grd.addColorStop(t, dark ? css(ink, a * f) : css(mix([255, 255, 255], ink, a * f)));
+          }
           ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
         }
       });
+      ctx.globalCompositeOperation = "source-over";
       break;
     }
 
     case "seda": {
-      // Silk: a smooth folded surface. Colour follows the height of the folds and a raking
-      // light adds sheen on the crests and shade in the troughs.
-      const fa = makeFbm(rng, 2), fb = makeFbm(rng, 2), lut = makeLut(cols), sc = 1 / (S * 150);
-      const la = rng() * Math.PI * 2, lx = Math.cos(la), ly = Math.sin(la), e = 0.01;
-      const height = (x, y) => { const qx = fa(x, y), qy = fb(x + 3.1, y - 1.7); return fa(x + 0.9 * qx + 7.2, y + 0.9 * qy + 1.3) + 0.35 * qx; };
+      // Satin: long folds draped across the screen, bent by a broad warp. Colour drifts slowly through
+      // a few neighbouring palette colours; a raking light gives each fold a sheen on its crest and
+      // a shaded side, applied to Oklab lightness so highlights never turn grey.
+      const s0 = 1 + Math.floor(rng() * Math.max(1, N - 3)), lab = makeLabLut([cols[s0], cols[Math.min(N - 1, s0 + 1)], cols[Math.min(N - 1, s0 + 2)]]);
+      const fa = makeFbm(rng, 2), fb = makeFbm(rng, 2), fc = makeFbm(rng, 1), sc = 1 / (S * 150);
+      const ang = (rng() - 0.5) * 1.2 + (W > H ? Math.PI / 2 : Math.PI / 4), dx = Math.cos(ang), dy = Math.sin(ang);
+      const fq = 2 * Math.PI / (S * 46), e = S * 0.6, base = [0, 0, 0], lx = dx * 0.94 - dy * 0.34, ly = dy * 0.94 + dx * 0.34;
+      const height = (X, Y) => {
+        const x = X * sc, y = Y * sc, p = fq * (X * dx + Y * dy) + 2.6 * fa(x, y) + 1.2 * fb(x * 2.1, y * 2.1);
+        return (Math.sin(p) + 0.3 * Math.sin(2 * p + 1.1)) * (0.65 + 0.35 * fc(x * 0.8, y * 0.8));
+      };
       pixels(ctx, canvas, pv, (X, Y, out) => {
-        const x = X * sc, y = Y * sc, h = height(x, y);
-        const gx = (height(x + e, y) - h) / e, gy = (height(x, y + e) - h) / e;
-        const light = Math.max(-1, Math.min(1, (gx * lx + gy * ly) * 0.3));
-        // Light moves the colour along the palette itself, so sheen never turns grey.
-        lut(clamp01(0.5 + 1.4 * h + 0.28 * light), out);
+        // Light across the folds: the slope towards it (one difference along the light) brightens,
+        // away from it darkens, and the crests get a sheen.
+        const h = height(X, Y), sl = (height(X + e * lx, Y + e * ly) - h) / e * S * 10, lit = Math.tanh(sl), spec = Math.pow(Math.max(0, lit), 6);
+        lab(clamp01(0.5 + 0.55 * fb(X * sc * 0.6 + 9.1, Y * sc * 0.6) + 0.06 * h), base);
+        const Ld = dark ? 0.15 : 0.11, sat = 1 - 0.3 * spec + 0.15 * Math.min(0, lit);
+        oklabInto(base[0] + Ld * lit + (dark ? 0.16 : 0.08) * spec, base[1] * sat, base[2] * sat, out);
       });
-      break;
-    }
-
-    case "horizonte": {
-      // Sky gradient with a sun glow, and layered hills in silhouette. The palette runs in the same
-      // order in both themes, so every band keeps its colour role when the theme flips.
-      const lut = makeLut(cols), sx = W * (0.2 + rng() * 0.6), sy = H * (0.56 + rng() * 0.08), R = S * 26;
-      pixels(ctx, canvas, pv, (X, Y, out) => {
-        const d2 = ((X - sx) ** 2 + (Y - sy) ** 2) / (R * R);
-        lut(clamp01(Math.pow(Math.max(0, Y / H), 0.85) * 0.78 + 0.32 * Math.exp(-d2) + 0.12 * Math.exp(-d2 / 9)), out);
-      });
-      toWall();
-      const sun = [0, 0, 0]; lut(1, sun);
-      ctx.beginPath(); ctx.arc(sx, sy, R * 0.42, 0, Math.PI * 2); ctx.fillStyle = css(sun, 0.9); ctx.fill();
-      const hf = makeFbm(rng, 3), base = dark ? mix(cols[0], [0, 0, 0], 0.3) : mix(cols[0], [0, 0, 0], 0.15);
-      for (let i = 0; i < 3; i++) {
-        const y0 = H * (0.66 + i * 0.1), amp = H * (0.07 - i * 0.012), step = Math.max(2, W / 300);
-        const xs = -10 + Math.floor(cx / step) * step, xe = cx + W + 10, yb = Math.max(H, cy + H) + 10;
-        ctx.beginPath(); ctx.moveTo(xs, yb);
-        for (let x = xs; x <= xe; x += step) ctx.lineTo(x, y0 - amp * (0.6 + hf(x / (S * 40), i * 5.3)));
-        ctx.lineTo(xe, yb); ctx.closePath();
-        ctx.fillStyle = css(mix(base, cols[Math.min(N - 1, 1)], 0.45 - i * 0.2)); ctx.fill();
-      }
       break;
     }
 
@@ -213,10 +236,159 @@ function renderArt(canvas, st, view) {
       break;
     }
 
+    case "granulado": {
+      // Grainy gradient: a soft glow rising from the lower edge, its colours stippled into each other
+      // with a fine grain (like a sprayed or risograph print) instead of blended smoothly. The grain is
+      // tied to the design, so it stays put when the design is moved.
+      const s0 = 1 + Math.floor(rng() * Math.max(1, N - 3));
+      const lut = makeLut([cols[0], cols[s0], cols[Math.min(N - 1, s0 + 1)], cols[Math.min(N - 1, s0 + 2)]]);
+      const fx = makeFbm(rng, 2), sc = 1 / (S * 95), A = S * 34, seed = st.seed;
+      const gx0 = W * (0.15 + 0.7 * rng()), gy0 = H * (1.02 + 0.1 * rng()), R = Math.max(W, H) * (0.62 + 0.14 * rng()), sk = (rng() - 0.5) * 0.6;
+      const gx1 = W * (rng() < 0.5 ? -0.1 : 1.1), gy1 = H * (0.2 + 0.25 * rng()), R1 = Math.min(W, H) * 0.7;
+      pixels(ctx, canvas, pv, (X, Y, out) => {
+        const wx = X + A * fx(X * sc, Y * sc), wy = Y + A * fx(X * sc + 3.3, Y * sc - 1.7);
+        const ux = (wx - gx0) / R, uy = (wy - gy0) / (R * 0.9) + sk * ux;
+        const ex = (wx - gx1) / R1, ey = (wy - gy1) / R1;
+        const t = 1 - (1 - Math.exp(-1.7 * (ux * ux + uy * uy))) * (1 - 0.35 * Math.exp(-2 * (ex * ex + ey * ey)));
+        const i = Math.floor(X * k), j = Math.floor(Y * k), n = hash3(i, j, seed) + hash3(j + 7, i - 3, seed + 1) - 1;
+        lut(clamp01(0.03 + 0.97 * t + 0.1 * n), out);
+      });
+      break;
+    }
+
+    case "halo": {
+      // A ring of light, like an eclipse's corona: a thin bright rim whose colour turns around it, a
+      // broad bloom outside and a darker disc inside. Light is added in linear RGB with a soft roll-off
+      // (dark theme) or laid on like ink (light theme), so nothing clips.
+      const m = Math.min(W, H), R = m * (0.34 + 0.07 * rng()), hx = W * (0.5 + (rng() - 0.5) * 0.24);
+      const hy = W < H ? H * (0.58 + 0.08 * rng()) : H * (0.52 + 0.08 * rng());
+      const lumi = (c) => rgbToOklab(c)[0], gL = lumi(cols[0]);
+      let pal = inks.filter((c) => Math.abs(lumi(c) - gL) > 0.2); if (pal.length < 2) pal = inks;
+      if (!dark) { const vivid = pal.filter((c) => { const q = rgbToOklab(c); return Math.hypot(q[1], q[2]) > 0.06; }); if (vivid.length >= 2) pal = vivid; } // light: coloured inks, not greys
+      const ring = makeLut(spread(pal, 4).concat([spread(pal, 4)[0]])), rot = rng(), th0 = rng() * Math.PI * 2, fz = makeFbm(rng, 2);
+      const lin = (c) => c.map(srgbToLin), g0 = lin(cols[0]), gIn = lin(dark ? mix(cols[0], [0, 0, 0], 0.45) : cols[0]);
+      // In the light theme the ring is a wider band of colour with a fuller bloom: thin ink lines read as a button.
+      const w = Math.max(S * (dark ? 0.9 : 2.2), 1.1 / k), bl = dark ? 0.4 : 0.6, rc = [0, 0, 0];
+      pixels(ctx, canvas, pv, (X, Y, out) => {
+        const dx = X - hx, dy = Y - hy, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx), d = r - R;
+        let t = a / (2 * Math.PI) + rot; t -= Math.floor(t);
+        ring(t, rc);
+        const side = Math.pow(0.5 + 0.5 * Math.cos(a - th0), dark ? 1.6 : 0.8), wob = 0.85 + 0.15 * fz(Math.cos(a) * 1.5, Math.sin(a) * 1.5);
+        const I = (0.2 + 0.8 * side) * wob * (Math.exp(-(d * d) / (w * w)) * 1.1 + (d > 0 ? bl * Math.exp(-d / (R * (dark ? 0.2 : 0.3))) + 0.12 * Math.exp(-d / R) : 0.25 * Math.exp(d / (R * 0.04))));
+        const inside = clamp01(0.5 - d / Math.max(w, 1 / k)), soft = clamp01(-d / (R * 0.5));
+        for (let q = 0; q < 3; q++) {
+          const bg = g0[q] + (gIn[q] - g0[q]) * inside * (0.6 + 0.4 * soft), c = srgbToLin(rc[q]);
+          out[q] = linToSrgb(dark ? bg + (1 - bg) * (1 - Math.exp(-I * c * 2.2)) : bg + (c - bg) * (1 - Math.exp(-I * 2.4)));
+        }
+      });
+      break;
+    }
+
+    case "holografico": {
+      // Holographic foil: iridescent colour sweeping around a point (a conic sheen), rippled by a
+      // soft warp, with bands of sheen where the foil catches the light and fades back to the ground.
+      const lumi = (c) => rgbToOklab(c)[0], gL = lumi(cols[0]);
+      let pal = inks.filter((c) => Math.abs(lumi(c) - gL) > 0.18); if (pal.length < 2) pal = inks;
+      const sp = spread(pal, 5), cyc = makeLabLut(sp.concat([sp[0]]), 1024), gl = rgbToOklab(cols[0]);
+      const oa = rng() * Math.PI * 2, ax = W * (0.5 + 0.9 * Math.cos(oa)), ay = H * (0.5 + 0.75 * Math.sin(oa)), f = makeFbm(rng, 2), g = makeFbm(rng, 2), sc = 1 / (S * 120);
+      const ba = rng() * Math.PI, bx = Math.cos(ba), by = Math.sin(ba), m = Math.max(W, H), c = [0, 0, 0];
+      pixels(ctx, canvas, pv, (X, Y, out) => {
+        const x = X * sc, y = Y * sc, q = f(x, y);
+        const sh = 0.5 + 0.5 * Math.cos(2 * Math.PI * ((X * bx + Y * by) / (S * 150) + 0.9 * g(x * 0.8, y * 0.8))), s2 = sh * sh * (3 - 2 * sh);
+        // Iridescence: the hue also shifts with the sheen, as foil changes colour with the viewing angle.
+        let t = 2 * Math.atan2(Y - ay, X - ax) / (2 * Math.PI) + 0.6 * q + 2.2 * Math.hypot(X - ax, Y - ay) / m + 0.3 * s2;
+        t -= Math.floor(t); cyc(t, c);
+        // Foil colours are pastel: pulled towards a light tone in the light theme, kept luminous in the dark.
+        const L = dark ? Math.max(c[0], 0.7) : 0.5 * c[0] + 0.5 * 0.92, C = dark ? 1.1 : 0.8;
+        const a = dark ? 0.3 + 0.7 * s2 : 0.35 + 0.65 * s2;
+        oklabInto(gl[0] + (L - gl[0]) * a, gl[1] + (c[1] * C - gl[1]) * a, gl[2] + (c[2] * C - gl[2]) * a, out);
+      });
+      break;
+    }
+
+    case "campos": {
+      // Colour fields after Rothko: two or three soft-edged rectangles stacked on a tinted ground, with
+      // feathered, slightly frayed edges and a faint glow breathing inside each field. Each
+      // screen-sized tile of the design holds its own composition, so moving it reveals the next one.
+      const lumi = (c) => rgbToOklab(c)[0], gl = rgbToOklab(cols[0]);
+      let pal = inks.filter((c) => Math.abs(lumi(c) - gl[0]) > 0.12); if (pal.length < 2) pal = inks;
+      const labs = spread(pal, 6).map(rgbToOklab), nP = labs.length, fe = makeFbm(rng, 3), fg = makeFbm(rng, 2);
+      const comps = new Map();
+      const comp = (ti, tj) => {
+        const key = ti * 7919 + tj;
+        let c = comps.get(key);
+        if (!c) {
+          const r = ti || tj ? mulberry32(st.seed * 7919 + ti * 92821 + tj * 68917 + 9) : rng;
+          const n = 2 + (r() < (W < H ? 0.6 : 0.4) ? 1 : 0), mx = W * 0.075, my = Math.min(W, H) * 0.075, gap = Math.min(W, H) * 0.05;
+          const wts = Array.from({ length: n }, (_, i) => (i === 0 ? 1.5 : 1) * (0.7 + 0.6 * r()));
+          const tot = wts.reduce((p, v) => p + v, 0), avail = H - 2 * my - (n - 1) * gap, s0 = Math.floor(r() * nP), stp = 1 + Math.floor(r() * Math.max(1, nP - 1));
+          let y = tj * H + my;
+          const tint = labs[s0], ground = [gl[0], gl[1] + (tint[1] - gl[1]) * 0.25, gl[2] + (tint[2] - gl[2]) * 0.25];
+          const fields = wts.map((wt, i) => {
+            const h = avail * wt / tot, f = { x0: ti * W + mx, x1: ti * W + W - mx, y0: y, y1: y + h, c: labs[(s0 + i * stp) % nP] };
+            y += h + gap; return f;
+          });
+          c = { ground, fields }; comps.set(key, c);
+        }
+        return c;
+      };
+      const fz = S * 4.5, rr = S * 4, lab = [0, 0, 0];
+      pixels(ctx, canvas, pv, (X, Y, out) => {
+        const cp = comp(Math.floor(X / W), Math.floor(Y / H));
+        lab[0] = cp.ground[0]; lab[1] = cp.ground[1]; lab[2] = cp.ground[2];
+        let fray = NaN; // edge noise, computed only near an edge (far from all edges it can't change anything)
+        for (const f of cp.fields) {
+          // Signed distance to a rounded rectangle, frayed by noise, feathered over a few design px.
+          const qx = Math.abs(X - (f.x0 + f.x1) / 2) - (f.x1 - f.x0) / 2 + rr, qy = Math.abs(Y - (f.y0 + f.y1) / 2) - (f.y1 - f.y0) / 2 + rr;
+          let d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rr;
+          if (d > fz + S * 2.2) continue;
+          if (d > -fz - S * 2.2) {
+            if (Number.isNaN(fray)) fray = S * (0.3 * fe(X / (S * 3), Y / (S * 3)) + 1.8 * fe(X / (S * 50) + 5.1, Y / (S * 50)));
+            d += fray;
+          }
+          let a = clamp01(0.5 - d / (fz * 2)); a = a * a * (3 - 2 * a);
+          if (a <= 0) continue;
+          const glow = 0.03 * fg(X / (S * 60), Y / (S * 60)) + 0.02 * clamp01(-d / (S * 30));
+          a *= 0.95;
+          lab[0] += (f.c[0] + glow - lab[0]) * a; lab[1] += (f.c[1] - lab[1]) * a; lab[2] += (f.c[2] - lab[2]) * a;
+        }
+        oklabInto(lab[0], lab[1], lab[2], out);
+      });
+      break;
+    }
+
+    case "mercurio": {
+      // Liquid metal: a slow rippled surface reflecting a simple studio, all from the palette: a dark
+      // floor, a bright sky and a crisp horizon between them, so the ripples read as polished chrome.
+      const byL = cols.slice().sort((p, q) => rgbToOklab(p)[0] - rgbToOklab(q)[0]), n = byL.length;
+      const floor = makeLabLut([byL[0], byL[Math.floor(n * 0.3)]]), sky = makeLabLut([byL[n - 1], byL[Math.floor(n * 0.7)], byL[Math.floor(n * 0.45)]]);
+      const f = makeFbm(rng, 3), fw = makeFbm(rng, 2), sc = 1 / (S * 150), e = S * 0.6, h0 = dark ? 0.38 : 0.62, tilt = (rng() - 0.5) * 0.6;
+      const height = (X, Y) => { const x = X * sc, y = Y * sc, q = fw(x * 0.7, y * 0.7); return f(x + 1.3 * q, y - q); };
+      const A = [0, 0, 0], B = [0, 0, 0], up = new Float32Array(canvas.width).fill(NaN);
+      let left = NaN, lastY = NaN;
+      pixels(ctx, canvas, pv, (X, Y, out) => {
+        const h = height(X, Y), gx = (height(X + e, Y) - h) / e / sc, gy = (height(X, Y + e) - h) / e / sc;
+        // Surface normal from the slope; the reflected ray's height picks the environment colour.
+        const nx = -gx * 0.6, ny = -gy * 0.6, nn = 1 / Math.sqrt(nx * nx + ny * ny + 1), ry = 2 * ny * nn * nn, rx = 2 * nx * nn * nn;
+        const t = clamp01(0.5 - 0.5 * (ry + tilt * rx) + 0.28 * (Y / H - 0.5));
+        // The horizon is antialiased over the change of t between neighbouring canvas pixels (the
+        // previous pixel in the row and the one above), so it stays crisp without stair-steps.
+        const px = Math.round((X - pv.ox) * k - 0.5);
+        if (Y !== lastY) { lastY = Y; left = NaN; }
+        const dt = Math.max(Number.isNaN(left) ? 0 : Math.abs(t - left), Number.isNaN(up[px]) ? 0 : Math.abs(t - up[px]));
+        left = t; up[px] = t;
+        const aw = Math.max(0.003, Math.min(0.2, dt * 1.2));
+        floor(clamp01((t - h0) / (1 - h0)), A); sky(clamp01((h0 - t) / h0), B);
+        const m = clamp01(0.5 + (t - h0) / aw);
+        oklabInto(B[0] + (A[0] - B[0]) * m, B[1] + (A[1] - B[1]) * m, B[2] + (A[2] - B[2]) * m, out);
+      });
+      break;
+    }
+
     // ---------------- abstract ----------------
     case "liquido": {
-      // Marbled ink from nested domain warping.
-      const f = makeFbm(rng, 3), lut = makeLut(cols), sc = 1 / (S * 115), fl = st.fluid ?? 50, w = fl <= 50 ? 0.7 + 0.028 * fl : 2.1 + 0.02 * (fl - 50); // warp: calm 0.7 → 2.1 → swirling 3.1
+      // Marbled ink from nested domain warping, through a handful of palette stops so the veins stay legible.
+      const f = makeFbm(rng, 3), lut = makeLut(spread(cols, 7)), sc = 1 / (S * 135), fl = st.fluid ?? 50, w = fl <= 50 ? 0.7 + 0.028 * fl : 2.1 + 0.02 * (fl - 50); // warp: calm 0.7 → 2.1 → swirling 3.1
       pixels(ctx, canvas, pv, (X, Y, out) => {
         const x = X * sc, y = Y * sc;
         const qx = f(x, y), qy = f(x + 5.2, y + 1.3);
@@ -250,51 +422,6 @@ function renderArt(canvas, st, view) {
       break;
     }
 
-    case "trazos": {
-      // Flow-field strokes, like a generative pen plotter.
-      toWall();
-      ctx.fillStyle = css(cols[0]); ctx.fillRect(cx, cy, W, H);
-      const f = makeFbm(rng, 3), sc = 1 / (S * 48), count = Math.round(W * H / (S * S * 10)), step = S * 0.6;
-      ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.globalAlpha = 0.88;
-      eachTile(S * 100, (r, tx, ty) => {
-        for (let i = 0; i < count; i++) {
-          let x = tx + r() * W, y = ty + r() * H;
-          const len = 50 + Math.floor(r() * 110);
-          ctx.beginPath(); ctx.moveTo(x, y);
-          for (let s = 0; s < len; s++) {
-            const a = f(x * sc, y * sc) * Math.PI * 3.2;
-            x += Math.cos(a) * step; y += Math.sin(a) * step; ctx.lineTo(x, y);
-          }
-          ctx.lineWidth = S * (0.3 + r() * 0.9);
-          ctx.strokeStyle = css(inks[Math.floor(r() * inks.length)]); ctx.stroke();
-        }
-      });
-      ctx.globalAlpha = 1;
-      break;
-    }
-
-    case "vitral": {
-      // Stained glass: Voronoi cells with lead lines and a glow towards each cell's centre.
-      const g = S * 7.5, lead = S * 0.55, px = 1 / k, lc = dark ? mix(cols[0], [0, 0, 0], 0.4) : cols[0];
-      const seed = st.seed;
-      const site = (i, j) => [(i + 0.15 + 0.7 * hash3(i, j, seed)) * g, (j + 0.15 + 0.7 * hash3(j, i, seed + 7)) * g];
-      pixels(ctx, canvas, pv, (X, Y, out) => {
-        const ci = Math.floor(X / g), cj = Math.floor(Y / g);
-        let d1 = 1e18, d2 = 1e18, s1 = null, s2 = null, id1 = 0;
-        for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
-          const s = site(i, j), dx = X - s[0], dy = Y - s[1], d = dx * dx + dy * dy;
-          if (d < d1) { d2 = d1; s2 = s1; d1 = d; s1 = s; id1 = i * 92821 + j; }
-          else if (d < d2) { d2 = d; s2 = s; }
-        }
-        const e = (d2 - d1) / (2 * Math.hypot(s1[0] - s2[0], s1[1] - s2[1]));
-        const c = inks[Math.floor(hash3(id1, 3, seed) * inks.length)];
-        const glow = 1.08 - 0.22 * Math.sqrt(d1) / g, sh = 0.92 + 0.14 * hash3(id1, 5, seed);
-        const t = clamp01((e - lead / 2) / px + 0.5);
-        for (let q = 0; q < 3; q++) out[q] = lc[q] + (Math.min(255, c[q] * glow * sh) - lc[q]) * t;
-      });
-      break;
-    }
-
     case "memphis": {
       // 80s Memphis confetti: squiggles, rings, dots and triangles on a calm ground.
       toWall();
@@ -323,30 +450,6 @@ function renderArt(canvas, st, view) {
         else if (type === 5) { ctx.moveTo(-s * 0.5, 0); ctx.lineTo(s * 0.5, 0); ctx.moveTo(0, -s * 0.5); ctx.lineTo(0, s * 0.5); ctx.stroke(); }
         else { ctx.moveTo(-s, 0); for (let q = 0; q <= 20; q++) ctx.lineTo(-s + q * s / 10, Math.sin(q / 20 * Math.PI * 3) * s * 0.25); ctx.stroke(); }
         ctx.restore();
-      }
-      break;
-    }
-
-    case "pulsar": {
-      // Stacked ridge lines rising in the middle, each hiding the ones behind it.
-      toWall();
-      ctx.fillStyle = css(cols[0]); ctx.fillRect(cx, cy, W, H);
-      const lut = makeLut(inks.length > 1 ? inks : cols), f = makeFbm(rng, 3);
-      const sp = S * 2.4, stepX = Math.max(1, S * 0.5), y0 = H * 0.1, rows = Math.ceil((H * 0.98 - y0) / sp);
-      ctx.lineWidth = Math.max(1 / k, S * 0.38); ctx.lineJoin = "round";
-      const lc = [0, 0, 0], xs = -10 + Math.floor(cx / stepX) * stepX, xe = cx + W + 10, yb = Math.max(H, cy + H) + 10;
-      for (let row = 0; row < rows; row++) {
-        const y = y0 + row * sp;
-        ctx.beginPath(); ctx.moveTo(xs, y);
-        for (let x = xs; x <= xe; x += stepX) {
-          const env = Math.exp(-Math.pow((x - W / 2) / (W * 0.27), 2));
-          const n = f(x / (S * 9), y / (S * 22)) * 1.7;
-          ctx.lineTo(x, y - env * (0.12 + Math.max(0, n)) * S * 14);
-        }
-        ctx.lineTo(xe, y); ctx.lineTo(xe, yb); ctx.lineTo(xs, yb); ctx.closePath();
-        ctx.fillStyle = css(cols[0]); ctx.fill();
-        lut(row / Math.max(1, rows - 1), lc);
-        ctx.strokeStyle = css(lc); ctx.stroke();
       }
       break;
     }
@@ -398,71 +501,6 @@ function renderArt(canvas, st, view) {
       break;
     }
 
-
-    case "manchas": {
-      // Lava-lamp terrain: soft round hills (a sum of Gaussian bumps, so close ones melt together)
-      // on a gently warped plane, cut into wide flat rings. Each hill takes one ink; its rings get
-      // darker and richer towards the centre. The ground fills the valleys between hill groups.
-      const fw = makeFbm(rng, 2), fn = makeFbm(rng, 2), fz = makeFbm(rng, 2), seed = st.seed;
-      const G = S * 44, A = G * 0.45, sw = 1 / (G * 1.15), sn = 1 / G, sz = 1 / (G * 2.2);
-      const step = 0.22, t0 = 0.3, gut = S * 4, rad = S * 6, nI = inks.length;
-      const ground = cols[0], gl = rgbToOklab(ground), inkLab = inks.map(rgbToOklab), hills = new Map(), shades = new Map();
-      const hill = (i, j) => {
-        const key = i * 100003 + j;
-        let H = hills.get(key);
-        if (H === undefined) {
-          const r = (q) => hash3(i * 7 + q, j * 13 - q, seed);
-          const x = (i + 0.15 + 0.7 * r(1)) * G, y = (j + 0.15 + 0.7 * r(2)) * G, R = G * (0.42 + 0.4 * r(3));
-          // Ink from a slow field sampled at the hill, so neighbours that melt together usually share it.
-          const ink = Math.min(nI - 1, Math.floor(clamp01(0.5 + 0.9 * fz(x * sz, y * sz)) * nI));
-          H = r(0) < 0.1 ? null : { x, y, inv: 2 / (R * R), ink };
-          hills.set(key, H);
-        }
-        return H;
-      };
-      const dark = gl[0] < 0.5;
-      const shade = (ink, n) => { // ring n (0 = outer): darker (lighter on a light ground) and richer inwards
-        n = Math.min(n, 3); // at most four rings: the centre stays a broad flat blob
-        const key = ink * 4 + n;
-        let c = shades.get(key);
-        if (!c) {
-          const q = inkLab[ink], C = Math.hypot(q[1], q[2]);
-          const Lc = dark ? Math.max(gl[0] + 0.05, q[0] - 0.085 * n) : Math.min(gl[0] - 0.04, q[0] + 0.06 * n);
-          c = oklchRgb(Lc, Math.min(0.2, C * (1 + 0.12 * n)), Math.atan2(q[2], q[1])); shades.set(key, c);
-        }
-        return c;
-      };
-      pixels(ctx, canvas, pv, (X, Y, out) => {
-        const wx = X + A * fw(X * sw, Y * sw), wy = Y + A * fw(X * sw + 5.2, Y * sw - 3.1);
-        const ci = Math.floor(wx / G), cj = Math.floor(wy / G);
-        let h = 0.07 * fn(wx * sn, wy * sn), gx = 0, gy = 0, b1 = 0, b2 = 0, H1 = null, H2 = null;
-        for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) {
-          const H = hill(i, j);
-          if (!H) continue;
-          const dx = wx - H.x, dy = wy - H.y, b = Math.exp(-(dx * dx + dy * dy) * H.inv);
-          h += b; gx -= 2 * b * dx * H.inv; gy -= 2 * b * dy * H.inv;
-          if (b > b1) { b2 = b1; H2 = H1; b1 = b; H1 = H; } else if (b > b2) { b2 = b; H2 = H; }
-        }
-        if (!H1) { out[0] = ground[0]; out[1] = ground[1]; out[2] = ground[2]; return; }
-        const gh = Math.hypot(gx, gy);
-        // Distance (wallpaper px) to the valley edge, and to the channel between hills of different
-        // inks (where their bumps are equal: ln b1 = ln b2), joined with a smooth min: round corners.
-        const dE = (h - t0) / Math.max(gh, 1e-12);
-        let dG = 1e9;
-        if (H2 && H2.ink !== H1.ink && b2 > 1e-6) {
-          const ax = -2 * H1.inv * (wx - H1.x) + 2 * H2.inv * (wx - H2.x), ay = -2 * H1.inv * (wy - H1.y) + 2 * H2.inv * (wy - H2.y);
-          dG = Math.log(b1 / b2) / Math.max(Math.hypot(ax, ay), 1e-12) - gut / 2;
-        }
-        const hm = Math.max(rad - Math.abs(dE - dG), 0) / rad, D = Math.min(dE, dG) - hm * hm * rad / 4;
-        const cover = clamp01(D * k + 0.5); // inside the blob
-        // Rings: flat steps of the height, antialiased with its slope.
-        const v = Math.max(0, (h - t0) / step), L = Math.floor(v), fr = v - L, near = fr < 0.5 ? L - 1 : L + 1;
-        const g = gh / step / k, w = near < 0 || (L >= 3 && near > 3) ? 0 : clamp01(0.5 - Math.min(fr, 1 - fr) / Math.max(g, 1e-9));
-        const a = shade(H1.ink, L), c2 = shade(H1.ink, Math.max(0, near));
-        for (let q = 0; q < 3; q++) { const c = a[q] + (c2[q] - a[q]) * w; out[q] = ground[q] + (c - ground[q]) * cover; }
-      });
-      break;
-    }
 
     default: pixels(ctx, canvas, pv, makeMesh(rng, cols, W, H, S));
   }
