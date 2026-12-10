@@ -430,3 +430,16 @@ button.primary:disabled::after {
 html { touch-action: pan-x pan-y; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, select, [contenteditable] { -webkit-user-select: text; user-select: text; }
+
+/* Editable gradient: draggable colour points over the preview, and their list in the panel. */
+.gp-handles { position: absolute; pointer-events: none; }
+.gp-handles[hidden] { display: none; }
+.gp-dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.35); pointer-events: auto; cursor: grab; touch-action: none; padding: 0; }
+.gp-dot:active { cursor: grabbing; }
+.gp-dot.sel { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 0 4px var(--accent), 0 2px 8px rgba(0, 0, 0, 0.35); }
+.gpoints { display: grid; gap: 8px; }
+.gp-title { color: var(--fg); }
+.gp-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.gp-item { display: inline-flex; align-items: center; gap: 2px; border-radius: var(--r-sm); padding: 2px; }
+.gp-item.sel { box-shadow: 0 0 0 2px var(--accent); }
+.gp-item button { min-height: 28px; width: 24px; padding: 0; background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; }

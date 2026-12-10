@@ -20,6 +20,8 @@ const STR = {
   custom: ["Personalizado", "Custom"],
   tiles: [(a, cut) => `${a} baldosas${cut ? " · bordes cortados" : ""}`, (a, cut) => `${a} tiles${cut ? " · cropped edges" : ""}`],
   sharp: ["nítido", "sharp"],
+  continuous: ["continuo", "continuous"], none: ["ninguna", "none"], fine: ["fino", "fine"],
+  gradPoint: [(n) => `Color del punto ${n}`, (n) => `Colour of point ${n}`], removePoint: [(n) => `Quitar el punto ${n}`, (n) => `Remove point ${n}`],
   flat: ["plano", "flat"],
   plain: ["liso", "plain"],
   variation: [(n) => `Variación n.º ${n}`, (n) => `Variation #${n}`],
@@ -85,7 +87,7 @@ const NAMES_EN = {
   // abstract & gradients
   liquido: "Liquid", papel: "Paper", memphis: "Memphis", topografia: "Topographic", curvas: "Contours", textil: "Textile", pinceladas: "Brushstrokes", capas: "Layers",
   malla: "Mesh", aurora: "Aurora", orbes: "Orbs", seda: "Silk", lineal: "Linear",
-  granulado: "Grainy", halo: "Halo", holografico: "Holographic", campos: "Colour fields", mercurio: "Liquid metal", alba: "Dawn", haz: "Beam", eco: "Echo", filo: "Edge",
+  granulado: "Grainy", halo: "Halo", holografico: "Holographic", campos: "Colour fields", mercurio: "Liquid metal", alba: "Dawn", haz: "Beam", eco: "Echo", filo: "Edge", puntos: "Points",
   // palettes
   costa: "Coast", atardecer: "Sunset", retro: "Retro", oceano: "Ocean", bosque: "Forest", lavanda: "Lavender", neon: "Neon",
   menta: "Mint", arena: "Sand", sorbete: "Sorbet", mediterraneo: "Mediterranean", miel: "Honey", granada: "Pomegranate",
@@ -133,7 +135,10 @@ const PAGE_EN = {
   "Color de las filas lisas": "Colour of the solid rows",
   "Difuminar hacia la cuadrícula": "Fade into the grid", "Degradado tenue": "Subtle gradient",
   "Contraste": "Contrast", "Grosor de línea": "Line weight", "Fluidez": "Fluidity", "Caos": "Chaos", "Cantidad de curvas": "Number of contours",
-  "Relieve del fondo": "Background shading", "Colores": "Colours", "Grano": "Grain", "Relieve": "Relief", "Desenfoque": "Blur",
+  "Relieve del fondo": "Background shading", "Mezcla": "Blend", "Suave": "Soft", "Facetas": "Facets", "Lineal": "Linear", "Radial": "Radial", "Cónico": "Conic",
+  "Suavidad": "Softness", "Ondulación": "Warp", "Escalones": "Steps", "Puntos del degradado": "Gradient points", "Añadir punto": "Add point", "Restablecer puntos": "Reset points",
+  "Arrastra los puntos en la vista previa. Doble clic en la vista previa añade uno ahí.": "Drag the points in the preview. Double-click the preview to add one there.",
+  "Granulado": "Graininess", "Tamaño del grano": "Grain size", "Colores": "Colours", "Grano": "Grain", "Relieve": "Relief", "Desenfoque": "Blur",
   "Girar orientación": "Rotate orientation", "Formato": "Format", "Formato de imagen": "Image format", "Guardar este diseño": "Save this design", "Copiar enlace": "Copy link",
   "Guarda diseños para volver a ellos más tarde. Se quedan en este navegador.":
     "Save designs to come back to them later. They stay in this browser.",

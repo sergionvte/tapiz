@@ -44,6 +44,14 @@ function makeLabLut(cols, size = 512) {
   };
 }
 
+// Points of the editable gradient: the user's own, or four palette colours spread over the screen.
+// Each point is [x, y, "#rrggbb"] with x, y as fractions of the screen.
+function gradPoints(st) {
+  if (Array.isArray(st.gpts) && st.gpts.length >= 2) return st.gpts;
+  const r = mulberry32(st.seed * 613 + 29), spots = [[0.18, 0.14], [0.82, 0.32], [0.22, 0.68], [0.8, 0.88]];
+  return spread(materialColors(st), 4).map((c, i) => [+(spots[i][0] + (r() - 0.5) * 0.16).toFixed(3), +(spots[i][1] + (r() - 0.5) * 0.12).toFixed(3), rgbToHex(c)]);
+}
+
 // Up to n colours spread evenly over the palette (the app interpolates palettes to many layers,
 // and blending every in-between shade only muddies a gradient).
 function spread(cols, n) {
@@ -268,13 +276,16 @@ function renderArt(canvas, st, view) {
       const fx = makeFbm(rng, 2), sc = 1 / (S * 95), A = S * 34, seed = st.seed;
       const gx0 = W * (0.15 + 0.7 * rng()), gy0 = H * (1.02 + 0.1 * rng()), R = Math.max(W, H) * (0.62 + 0.14 * rng()), sk = (rng() - 0.5) * 0.6;
       const gx1 = W * (rng() < 0.5 ? -0.1 : 1.1), gy1 = H * (0.2 + 0.25 * rng()), R1 = Math.min(W, H) * 0.7;
+      // Graininess (0–100, 50 = the original look) and grain size: 0 = one canvas pixel, up to ~6
+      // wallpaper px per grain at 100, so a coarse grain looks the same in the preview and the export.
+      const gv = (st.granAmt ?? 50) / 50, gAmp = 0.1 * Math.pow(gv, 1.6), gs = st.granSize ?? 0, gk = gs > 0 ? 1 / (u * (1 + gs * 0.05)) : k;
       pixels(ctx, canvas, pv, (X, Y, out) => {
         const wx = X + A * fx(X * sc, Y * sc), wy = Y + A * fx(X * sc + 3.3, Y * sc - 1.7);
         const ux = (wx - gx0) / R, uy = (wy - gy0) / (R * 0.9) + sk * ux;
         const ex = (wx - gx1) / R1, ey = (wy - gy1) / R1;
         const t = 1 - (1 - Math.exp(-1.7 * (ux * ux + uy * uy))) * (1 - 0.35 * Math.exp(-2 * (ex * ex + ey * ey)));
-        const i = Math.floor(X * k), j = Math.floor(Y * k), n = hash3(i, j, seed) + hash3(j + 7, i - 3, seed + 1) - 1;
-        lut(clamp01(0.03 + 0.97 * t + 0.1 * n), out);
+        const i = Math.floor(X * gk), j = Math.floor(Y * gk), n = hash3(i, j, seed) + hash3(j + 7, i - 3, seed + 1) - 1;
+        lut(clamp01(0.03 + 0.97 * t + gAmp * n), out);
       });
       break;
     }
@@ -847,6 +858,68 @@ function renderArt(canvas, st, view) {
         const u = clamp01(Math.abs(dx) * 0.8);
         for (let q = 0; q < 3; q++) ink[q] = A[q] + (B[q] - A[q]) * u;
         lightUp(bg, I, ink, out);
+      });
+      break;
+    }
+
+    case "puntos": {
+      // Editable gradient: colour points the user places and recolours (screen fractions, so they
+      // stay where they were put whatever the screen), blended in one of five ways, with optional
+      // warping and posterised steps. Blends happen in Oklab.
+      const M = Math.min(W, H), soft = (st.gsoft ?? 50) / 100, steps = Math.max(0, Math.min(12, st.gsteps | 0)), mode = st.gmode || "suave";
+      const pts = gradPoints(st).map(([x, y, c]) => ({ x: cx + x * W, y: cy + y * H, lab: rgbToOklab(hexToRgb(c)) }));
+      const n = pts.length, chroma = pts.map((p) => Math.hypot(p.lab[1], p.lab[2]));
+      const A = (st.gwarp ?? 0) / 100 * M * 0.16, fw = makeFbm(mulberry32(st.seed * 31 + 3), 2), sc = 1 / (M * 0.4);
+      const Ls = pts.map((p) => p.lab[0]), Lmin = Math.min(...Ls), Lmax = Math.max(...Ls);
+      const post = (lab) => { if (steps >= 2 && Lmax - Lmin > 1e-3) { const v = clamp01((lab[0] - Lmin) / (Lmax - Lmin)); lab[0] = Lmin + (Math.min(steps - 1, Math.floor(v * steps)) / (steps - 1)) * (Lmax - Lmin); } };
+      const p0 = pts[0], pl = pts[n - 1], ax = pl.x - p0.x, ay = pl.y - p0.y, al2 = Math.max(ax * ax + ay * ay, 1);
+      const TAU = Math.PI * 2;
+      const param = mode === "lineal" ? (x, y) => ((x - p0.x) * ax + (y - p0.y) * ay) / al2
+        : mode === "radial" ? (x, y) => Math.hypot(x - p0.x, y - p0.y) / M
+        : mode === "conico" ? (x, y) => { const a = Math.atan2(y - p0.y, x - p0.x) / TAU; return a < 0 ? a + 1 : a; } : null;
+      let stops = null;
+      if (param) {
+        const src = mode === "conico" && n > 2 ? pts.slice(1) : pts;
+        stops = src.map((p) => ({ t: p === p0 && mode !== "conico" ? 0 : param(p.x, p.y), lab: p.lab })).sort((a, b) => a.t - b.t);
+      }
+      const ease = (f) => f + (f * f * (3 - 2 * f) - f) * soft;
+      const lab = [0, 0, 0], d2 = new Float64Array(n);
+      pixels(ctx, canvas, pv, (X, Y, out) => {
+        const x = A ? X + A * fw(X * sc, Y * sc) : X, y = A ? Y + A * fw(X * sc + 5.2, Y * sc - 1.3) : Y;
+        if (stops) {
+          let t = param(x, y);
+          const m = stops.length, wrap = mode === "conico";
+          if (steps >= 2) { const t0 = wrap ? 0 : stops[0].t, t1 = wrap ? 1 : stops[m - 1].t; if (t1 > t0) t = t0 + (Math.floor(clamp01((t - t0) / (t1 - t0)) * steps - 1e-9) + 0.5) / steps * (t1 - t0); }
+          let a, b, f;
+          if (wrap) {
+            let i = 0; while (i < m && stops[i].t <= t) i++;
+            a = stops[(i - 1 + m) % m]; b = stops[i % m];
+            const ta = a.t, tb = b.t <= ta ? b.t + 1 : b.t, tt = t < ta ? t + 1 : t;
+            f = (tt - ta) / Math.max(tb - ta, 1e-9);
+          } else if (t <= stops[0].t) { a = b = stops[0]; f = 0; }
+          else if (t >= stops[m - 1].t) { a = b = stops[m - 1]; f = 0; }
+          else { let i = 1; while (stops[i].t < t) i++; a = stops[i - 1]; b = stops[i]; f = (t - a.t) / Math.max(b.t - a.t, 1e-9); }
+          f = ease(clamp01(f));
+          for (let q = 0; q < 3; q++) lab[q] = a.lab[q] + (b.lab[q] - a.lab[q]) * f;
+          if (wrap && n > 2) { const dc = Math.hypot(x - p0.x, y - p0.y) / (M * (0.04 + 0.2 * soft)), w = Math.exp(-dc * dc); for (let q = 0; q < 3; q++) lab[q] += (p0.lab[q] - lab[q]) * w; }
+        } else if (mode === "facetas") {
+          let i1 = 0, i2 = 1, e1 = Infinity, e2 = Infinity;
+          for (let i = 0; i < n; i++) { const dx = x - pts[i].x, dy = y - pts[i].y, d = dx * dx + dy * dy; if (d < e1) { e2 = e1; i2 = i1; e1 = d; i1 = i; } else if (d < e2) { e2 = d; i2 = i; } }
+          const P = pts[i1], Q = pts[i2], edge = (e2 - e1) / (2 * Math.max(Math.hypot(P.x - Q.x, P.y - Q.y), 1e-6));
+          const bw = 1 / k + soft * M * 0.12, w = 0.5 * Math.max(0, 1 - edge / bw);
+          for (let q = 0; q < 3; q++) lab[q] = P.lab[q] + (Q.lab[q] - P.lab[q]) * w;
+        } else {
+          // Inverse-distance blend relative to the nearest point; softness lowers the power.
+          const pw = (1.5 + 10 * (1 - soft) * (1 - soft)) / 2; // soft 0: almost facets, 100: one broad wash
+          let m = Infinity;
+          for (let i = 0; i < n; i++) { const dx = x - pts[i].x, dy = y - pts[i].y; d2[i] = dx * dx + dy * dy + 1; if (d2[i] < m) m = d2[i]; }
+          let L = 0, a = 0, b = 0, C = 0, ws = 0;
+          for (let i = 0; i < n; i++) { const w = Math.pow(m / d2[i], pw); L += w * pts[i].lab[0]; a += w * pts[i].lab[1]; b += w * pts[i].lab[2]; C += w * chroma[i]; ws += w; }
+          a /= ws; b /= ws; const c = Math.hypot(a, b), boost = Math.min(2, C / ws / Math.max(c, 1e-9));
+          lab[0] = L / ws; lab[1] = a * boost; lab[2] = b * boost;
+        }
+        if (mode === "suave" || mode === "facetas") post(lab);
+        oklabInto(lab[0], lab[1], lab[2], out);
       });
       break;
     }

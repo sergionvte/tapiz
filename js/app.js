@@ -4,7 +4,7 @@
 
   // Everything that defines a design (shared by favourites and links).
   const DESIGN_KEYS = ["tiles", "style", "theme", "base", "bottomAuto", "bottom", "dotAuto", "dot", "pattern", "shape", "abstract",
-    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "topoChaos", "fluid", "solidRows", "solidAuto", "solidColor", "solidFade", "solidGrad", "panX", "panY"];
+    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "topoChaos", "fluid", "solidRows", "solidAuto", "solidColor", "solidFade", "solidGrad", "panX", "panY", "gpts", "gmode", "gsoft", "gwarp", "gsteps", "granAmt", "granSize"];
 
   // Designs saved before drag-to-move existed carry no offset: they open unmoved.
   const UNMOVED = { panX: 0, panY: 0 };
@@ -15,6 +15,7 @@
     style: "pattern", shape: "bauhaus", abstract: "liquido", gradient: "malla",
     palette: "costa", lastPalette: "costa", layers: 10, seed: 7, custom: DEFAULT_CUSTOM.slice(), menubar: false,
     topoWidth: 40, topoLines: 50, topoShade: 70, topoChaos: 40, fluid: 50, solidRows: 0, solidAuto: true, solidColor: "#1b1f3b", solidFade: false, solidGrad: false,
+    gpts: null, gmode: "suave", gsoft: 50, gwarp: 0, gsteps: 0, granAmt: 50, granSize: 0,
   }, ORIGINAL);
   try {
     const saved = JSON.parse(localStorage.getItem("tapiz-state") || localStorage.getItem("perforado-state") || "null");
@@ -43,12 +44,17 @@
     state.layers = Math.max(3, Math.min(10, +state.layers || 6));
     state.relief = Math.max(0, Math.min(100, +state.relief || 0));
     state.menubar = !!state.menubar;
-    for (const [k, d] of [["topoWidth", 40], ["topoLines", 50], ["topoShade", 70], ["topoChaos", 40], ["fluid", 50]]) state[k] = Number.isFinite(+state[k]) ? Math.max(0, Math.min(100, +state[k])) : d;
+    for (const [k, d] of [["topoWidth", 40], ["topoLines", 50], ["topoShade", 70], ["topoChaos", 40], ["fluid", 50], ["gsoft", 50], ["gwarp", 0], ["granAmt", 50], ["granSize", 0]]) state[k] = Number.isFinite(+state[k]) ? Math.max(0, Math.min(100, +state[k])) : d;
     state.menuPx = Math.max(0, Math.min(400, Math.round(+state.menuPx || 0)));
     state.solidRows = Math.max(0, Math.min(200, Math.round(+state.solidRows || 0)));
     state.solidAuto = state.solidAuto !== false;
     state.solidFade = !!state.solidFade; state.solidGrad = !!state.solidGrad;
     if (!/^#[0-9a-f]{6}$/i.test(state.solidColor)) state.solidColor = "#1b1f3b";
+    state.gsteps = Math.max(0, Math.min(12, Math.round(+state.gsteps || 0)));
+    if (!["suave", "facetas", "lineal", "radial", "conico"].includes(state.gmode)) state.gmode = "suave";
+    const okPt = (p) => Array.isArray(p) && Number.isFinite(+p[0]) && Number.isFinite(+p[1]) && /^#[0-9a-f]{6}$/i.test(p[2]);
+    state.gpts = Array.isArray(state.gpts) && state.gpts.length >= 2 && state.gpts.length <= 8 && state.gpts.every(okPt)
+      ? state.gpts.map((p) => [Math.max(0, Math.min(1, +p[0])), Math.max(0, Math.min(1, +p[1])), p[2]]) : null;
     for (const k of ["panX", "panY"]) state[k] = Number.isFinite(+state[k]) ? Math.max(-400, Math.min(400, +state[k])) : 0;
   }
 
@@ -102,7 +108,7 @@
     return opts.indexOf(best);
   }
 
-  const designState = (st = state) => Object.fromEntries(DESIGN_KEYS.map((k) => [k, st[k]]));
+  const designState = (st = state) => JSON.parse(JSON.stringify(Object.fromEntries(DESIGN_KEYS.map((k) => [k, st[k]])))); // a copy: points and colours are arrays
   const currentDesign = () => state.style === "material" ? state.shape : state.style === "abstract" ? state.abstract : state.style === "gradient" ? state.gradient : state.pattern;
   const paletteLength = (id) => { const p = PALETTES.find(([x]) => x === id); return id === "custom" ? state.custom.length : p && p[2] ? p[2].length : 7; };
 
@@ -210,7 +216,7 @@
       const d = dims();
       $("meta").textContent = `${d.w} × ${d.h} px · ${d.name}`;
       $("badge").hidden = state.view !== "detail";
-      syncMove();
+      syncMove(); syncPoints();
       if (thumbsDirty && !lowRes && state.tab === "design") { thumbsDirty = false; drawThumbs(); }
       persist();
     });
@@ -264,7 +270,7 @@
 
   // Drag in detail view looks around the wallpaper at 1:1. Drag in the full view moves the design
   // itself (except grid shapes, whose whole tiles stay put): the saved wallpaper is what's shown.
-  const canMove = () => !isGrid();
+  const canMove = () => !isGrid() && !(state.style === "gradient" && state.gradient === "puntos");
   const isMoved = () => canMove() && (state.panX !== 0 || state.panY !== 0);
   function syncMove() {
     device.classList.toggle("can-move", state.view !== "detail" && canMove());
@@ -302,6 +308,93 @@
     setStatus(t("recentered"), { undo: true });
   }
   $("recenter").addEventListener("click", recenter);
+  // ---------- editable gradient ("Puntos") ----------
+  // Colour points live in state.gpts as [x, y, "#rrggbb"] with x, y as screen fractions; until the
+  // user edits them the renderer derives four from the palette (gradPoints in art.js).
+  const isPoints = () => state.style === "gradient" && state.gradient === "puntos";
+  let gpSel = 0, gpDrag = null;
+  const ensurePoints = () => { if (!state.gpts) state.gpts = gradPoints(renderState()).map((p) => p.slice()); return state.gpts; };
+  function syncPoints() {
+    const box = $("gpHandles"), show = isPoints() && state.view !== "detail";
+    box.hidden = !show;
+    if (!show) return;
+    const pts = gradPoints(renderState());
+    Object.assign(box.style, { left: preview.offsetLeft + "px", top: preview.offsetTop + "px", width: preview.clientWidth + "px", height: preview.clientHeight + "px" });
+    if (box.children.length !== pts.length) {
+      box.replaceChildren(...pts.map((_, i) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "gp-dot"; b.dataset.i = i;
+        b.addEventListener("pointerdown", (e) => {
+          e.stopPropagation(); e.preventDefault();
+          gpDrag = { i, x: e.clientX, y: e.clientY, moved: false };
+          b.setPointerCapture(e.pointerId);
+        });
+        b.addEventListener("pointermove", (e) => {
+          if (!gpDrag || gpDrag.i !== i) return;
+          if (!gpDrag.moved && Math.hypot(e.clientX - gpDrag.x, e.clientY - gpDrag.y) < 3) return;
+          if (!gpDrag.moved) { checkpoint(); ensurePoints(); gpDrag.moved = true; }
+          const r = preview.getBoundingClientRect(), p = state.gpts[i];
+          p[0] = +Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)).toFixed(4);
+          p[1] = +Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)).toFixed(4);
+          gpSel = i; drawLive();
+        });
+        const end = (e) => {
+          if (!gpDrag || gpDrag.i !== i) return;
+          const clicked = !gpDrag.moved; gpDrag = null;
+          if (b.hasPointerCapture(e.pointerId)) b.releasePointerCapture(e.pointerId);
+          gpSel = i; renderPointList();
+          if (clicked && e.type === "pointerup") { const inp = $("gp" + i); if (inp) inp.click(); } // a tap opens its colour
+          else draw();
+        };
+        b.addEventListener("pointerup", end); b.addEventListener("pointercancel", end);
+        return b;
+      }));
+    }
+    pts.forEach(([x, y, c], i) => {
+      const b = box.children[i];
+      b.style.left = x * 100 + "%"; b.style.top = y * 100 + "%"; b.style.background = c;
+      b.classList.toggle("sel", i === gpSel);
+      b.setAttribute("aria-label", t("gradPoint", i + 1));
+    });
+  }
+  function renderPointList() {
+    if (!isPoints()) return;
+    const pts = gradPoints(renderState());
+    if (gpSel >= pts.length) gpSel = pts.length - 1;
+    $("gpList").replaceChildren(...pts.map(([, , c], i) => {
+      const item = document.createElement("span"); item.className = "gp-item" + (i === gpSel ? " sel" : "");
+      const inp = document.createElement("input"); inp.type = "color"; inp.value = c; inp.id = "gp" + i; inp.setAttribute("aria-label", t("gradPoint", i + 1));
+      let marked = false;
+      inp.addEventListener("input", (e) => { if (!marked) { checkpoint(); marked = true; } ensurePoints()[i][2] = e.target.value; gpSel = i; drawLive(); });
+      inp.addEventListener("change", () => { marked = false; renderPointList(); draw(); });
+      item.append(inp);
+      if (pts.length > 2) {
+        const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", t("removePoint", i + 1));
+        x.addEventListener("click", () => { checkpoint(); ensurePoints().splice(i, 1); gpSel = Math.max(0, i - 1); $("gpHandles").replaceChildren(); renderPointList(); draw(); });
+        item.append(x);
+      }
+      return item;
+    }));
+    $("gpAdd").disabled = pts.length >= 8;
+  }
+  function addPoint(x, y) {
+    const pts = ensurePoints();
+    if (pts.length >= 8) return;
+    checkpoint();
+    const cols = materialColors(renderState()), used = new Set(pts.map((p) => p[2]));
+    const c = cols.map(rgbToHex).find((h) => !used.has(h)) || rgbToHex(cols[pts.length % cols.length]);
+    pts.push([+x.toFixed(4), +y.toFixed(4), c]); gpSel = pts.length - 1;
+    $("gpHandles").replaceChildren(); renderPointList(); draw();
+  }
+  $("gpAdd").addEventListener("click", () => addPoint(0.5, 0.5));
+  $("gpReset").addEventListener("click", () => { checkpoint(); state.gpts = null; gpSel = 0; $("gpHandles").replaceChildren(); renderPointList(); draw(); });
+  $("gmode").addEventListener("change", (e) => { checkpoint(); state.gmode = e.target.value; draw(); });
+  preview.addEventListener("dblclick", (e) => {
+    if (!isPoints() || state.view === "detail") return;
+    const r = preview.getBoundingClientRect();
+    addPoint((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+  });
+
   preview.addEventListener("pointerup", endDrag);
   preview.addEventListener("pointercancel", endDrag);
 
@@ -349,7 +442,7 @@
     PATTERNS.forEach(([id, name]) => tile($("patterns"), "pat", "pattern", id, name, 168, 168, () => { state.pattern = id; syncInputs(); draw(false); }));
     SHAPES.forEach(([id, name]) => tile($("grid-material"), "pat", "shape", id, name, 168, 168, () => { state.shape = id; syncScale(); draw(false); drawStyleCards(); }));
     ABSTRACTS.forEach(([id, name]) => tile($("grid-abstract"), "pat", "abstract", id, name, 168, 168, () => { state.abstract = id; syncInputs(); draw(false); drawStyleCards(); }));
-    GRADIENTS.forEach(([id, name]) => tile($("grid-gradient"), "pat", "gradient", id, name, 168, 168, () => { state.gradient = id; draw(false); drawStyleCards(); }));
+    GRADIENTS.forEach(([id, name]) => tile($("grid-gradient"), "pat", "gradient", id, name, 168, 168, () => { state.gradient = id; syncPoints(); draw(false); drawStyleCards(); }));
 
     const sw = $("swatches");
     SWATCHES.forEach(([name, hex]) => {
@@ -398,6 +491,8 @@
     size: (v) => `${(+v).toFixed(1)} px`, dotSize: (v) => `${v}%`, contrast: (v) => `${v}%`, grad: (v) => `${v}%`,
     layers: (v) => `${v}`, grain: (v) => `${v}%`, soft: (v) => (+v === 0 ? t("sharp") : `${v}%`), relief: (v) => (+v === 0 ? t("flat") : `${v}%`),
     fluid: (v) => `${v}%`, topoWidth: (v) => `${v}%`, topoLines: (v) => `${v}%`, topoChaos: (v) => `${v}%`, topoShade: (v) => (+v === 0 ? t("plain") : `${v}%`),
+    granAmt: (v) => `${v}%`, granSize: (v) => (+v === 0 ? t("fine") : `${v}%`),
+    gsoft: (v) => `${v}%`, gwarp: (v) => (+v === 0 ? t("none") : `${v}%`), gsteps: (v) => (+v < 2 ? t("continuous") : `${v}`),
   };
 
   function syncInputs() {
@@ -433,6 +528,7 @@
     const check = (id) => { const el = $(id); if (el) el.checked = true; };
     check("style-" + state.style); check("pattern-" + state.pattern); check("shape-" + state.shape);
     check("abstract-" + state.abstract); check("gradient-" + state.gradient); check("pal-" + state.palette);
+    $("gmode").value = state.gmode; renderPointList(); syncPoints();
     Object.keys(sliders).forEach((k) => { if (k !== "size") { $(k).value = state[k]; $(k + "Out").textContent = sliders[k](state[k]); } });
     syncScale();
     $("seedOut").textContent = t("variation", state.seed);
