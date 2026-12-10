@@ -129,7 +129,7 @@ const PALETTES = [
 const STYLES = [["pattern", "Patrón"], ["material", "Material"], ["abstract", "Abstracto"], ["gradient", "Degradado"]];
 const ABSTRACTS = [
   ["liquido", "Líquido"], ["papel", "Papel"],
-  ["memphis", "Memphis"], ["topografia", "Topográfico"],
+  ["memphis", "Memphis"], ["topografia", "Topográfico"], ["curvas", "Curvas"], ["textil", "Textil"], ["pinceladas", "Pinceladas"],
 ];
 const GRADIENTS = [
   ["malla", "Malla"], ["aurora", "Aurora"], ["orbes", "Orbes"],

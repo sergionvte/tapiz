@@ -645,38 +645,37 @@ function renderMaterial(canvas, st, view) {
       break;
     }
     case "oleaje": {
-      // Screen-printed swell: sets of parallel wavy bands in successive inks, separated by ground.
-      // Every set shares the wavelength and phase but has its own amplitude, so the rhythm swells
-      // and calms down the screen; gaps grow with the amplitude change, so sets never collide.
-      const t = S * 1.15, lam = S * 26, ph = rng() * TAU, step = Math.max(1, lam / 72);
-      const wave = (x) => Math.sin(x / lam * TAU + ph);
-      const xs = Math.floor(cx / step) * step, xe = cx + W + step; // the screen's span, on the step grid
-      const set = (y, n, A, start) => {
-        if (y + n * t + A < cy || y - A > cy + H) return; // off screen
-        for (let b = 0; b < n; b++) {
-          const ya = y + b * t, yb = ya + t * 0.86;
-          ctx.beginPath(); ctx.moveTo(xs - step, ya + A * wave(xs - step));
-          for (let x = xs; x <= xe; x += step) ctx.lineTo(x, ya + A * wave(x));
-          for (let x = Math.ceil(xe / step) * step; x >= xs - step; x -= step) ctx.lineTo(x, yb + A * wave(x));
-          ctx.closePath(); ctx.fillStyle = css(inks[(start + b) % inks.length]); ctx.fill();
-        }
+      // Layered swell, like stacked paper cut-outs: broad S-curved bands that step through the
+      // palette from its darkest tone to its lightest, each lighter layer casting a soft shadow on
+      // the one below. Dragging past the last band runs the ramp back, so the swell never ends.
+      const labs = cols.map(rgbToOklab), order = cols.map((_, i) => i).sort((a, b) => labs[a][0] - labs[b][0]);
+      const ramp = makeLabLut(spread(order.map((i) => cols[i]), 5));
+      const nb = 8 + Math.floor(rng() * 3), period = 2 * nb - 2;
+      const ang = (Math.floor(rng() * 4) + 0.5) * TAU / 4 + (rng() - 0.5) * 0.4, dx = Math.cos(ang), dy = Math.sin(ang);
+      const span = Math.abs(W * dx) + Math.abs(H * dy), bw = span / nb, L = Math.max(W, H) * (1.2 + rng() * 0.5);
+      const A1 = bw * (1.3 + rng() * 0.6), A2 = bw * (0.1 + rng() * 0.08), p1 = rng() * TAU, p2 = rng() * TAU, Ls = span * 0.9;
+      const field = (X, Y) => {
+        const x = X - W / 2, y = Y - H / 2, s = x * dx + y * dy, a = y * dx - x * dy;
+        return (s + A1 * Math.sin(a / L * TAU + p1) + A2 * Math.sin(a / (L * 0.6) * TAU + p2 + s / Ls * TAU)) / bw + nb / 2;
       };
-      let y = -t * 2, A0 = S * (0.6 + rng() * 2.6);
-      const top0 = y, firstA = A0;
-      while (y < cy + H + t * 2 + S * 4) {
-        const n = 2 + Math.floor(rng() * 3), A = A0, start = Math.floor(rng() * inks.length);
-        set(y, n, A, start);
-        const A1 = S * (0.6 + rng() * 2.6);
-        y += n * t + t * 1.6 + Math.abs(A1 - A); A0 = A1;
-      }
-      // Dragged down: more sets above the first one, from their own sequence.
-      const ru = mulberry32(st.seed * 389 + 7);
-      for (let below = top0, Ab = firstA; below > cy - S * 4;) {
-        const n = 2 + Math.floor(ru() * 3), A = S * (0.6 + ru() * 2.6), start = Math.floor(ru() * inks.length);
-        const yt = below - n * t - t * 1.6 - Math.abs(Ab - A);
-        set(yt, n, A, start);
-        below = yt; Ab = A;
-      }
+      const tone = (i) => { const m = ((i % period) + period) % period; return (m < nb ? m : period - m) / (nb - 1); };
+      const sd = S * 1.6, sh = st.theme === "light" ? 0.045 : 0.07, c = [0, 0, 0], n = [0, 0, 0], e = 0.5;
+      pixels(ctx, canvas, { k, ox, oy }, (X, Y, out) => {
+        const f = field(X, Y), g = Math.hypot(field(X + e, Y) - f, field(X, Y + e) - f) / e * bw; // |∇| in design px per px
+        const i = Math.floor(f), fr = f - i, up = bw / Math.max(g, 1e-6);
+        const t = tone(i), tUp = tone(i + 1), tDn = tone(i - 1);
+        ramp(t, c);
+        // The lighter neighbour sits on top and shades this band near their shared edge.
+        const dTop = (1 - fr) * up, dBot = fr * up, dShade = tUp > t ? dTop : tDn > t ? dBot : Infinity;
+        c[0] -= sh * Math.exp(-dShade / sd);
+        // Antialias the nearest edge against the neighbouring band.
+        const near = dTop < dBot, dpx = (near ? dTop : dBot) * k, w = clamp01(0.5 - dpx);
+        if (w > 0) {
+          ramp(near ? tUp : tDn, n);
+          for (let q = 0; q < 3; q++) c[q] += (n[q] - c[q]) * w;
+        }
+        oklabInto(c[0], c[1], c[2], out);
+      });
       break;
     }
     case "cubos": {
