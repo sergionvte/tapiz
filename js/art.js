@@ -102,6 +102,29 @@ function renderArt(canvas, st, view) {
         if (ti || tj) fn(mulberry32(st.seed * 7919 + ti * 92821 + tj * 68917 + 5), ti * W, tj * H);
   };
 
+  // Minimal light gradients (alba, haz, eco, filo) share these. Light is laid over the ground in
+  // Oklab as coverage 1 - e^(-I): in the dark theme it brightens and turns white-hot where it is
+  // strongest; in the light theme it is a clean tint of the ink, never a grey shadow.
+  const lightUp = (bg, I, ink, out) => {
+    const a = 1 - Math.exp(-I), hot = dark ? clamp01(I - 0.9) : 0;
+    const L = dark ? Math.min(0.985, Math.max(ink[0], 0.62) + 0.32 * hot) : Math.min(bg[0], Math.max(ink[0], 0.5));
+    const c = dark ? 1 - 0.7 * hot : 1.1, aL = dark ? a : a * a; // light theme: a faint glow tints without darkening
+    oklabInto(bg[0] + (L - bg[0]) * aL, bg[1] + (ink[1] * c - bg[1]) * a, bg[2] + (ink[2] * c - bg[2]) * a, out);
+  };
+  // Inks that read as light on this ground, most colourful first.
+  const glowInks = () => {
+    const g = rgbToOklab(cols[0]), all = inks.map(rgbToOklab), C = (q) => Math.hypot(q[1], q[2]);
+    let l = all.filter((q) => Math.abs(q[0] - g[0]) > 0.22 && (dark || q[0] > 0.45)); // light theme: no muddy deep inks
+    if (l.length < 2) l = all.filter((q) => Math.abs(q[0] - g[0]) > 0.22); if (l.length < 2) l = all;
+    return l.sort((p, q) => C(q) - C(p));
+  };
+  // Calm ground: the palette's ground, a touch deeper at one end (dark) or barely shaded (light).
+  const groundAt = (t, out) => {
+    const g = rgbToOklab(cols[0]);
+    out[0] = dark ? g[0] * (0.72 + 0.28 * t) : Math.min(0.975, g[0] + 0.015 - 0.03 * t);
+    out[1] = g[1] * (dark ? 0.85 : 0.8); out[2] = g[2] * (dark ? 0.85 : 0.8);
+  };
+
   switch (id) {
     // ---------------- gradients ----------------
     case "malla": pixels(ctx, canvas, pv, makeMesh(rng, cols, W, H, S)); break;
@@ -257,28 +280,48 @@ function renderArt(canvas, st, view) {
     }
 
     case "halo": {
-      // A ring of light, like an eclipse's corona: a thin bright rim whose colour turns around it, a
-      // broad bloom outside and a darker disc inside. Light is added in linear RGB with a soft roll-off
-      // (dark theme) or laid on like ink (light theme), so nothing clips.
-      const m = Math.min(W, H), R = m * (0.34 + 0.07 * rng()), hx = W * (0.5 + (rng() - 0.5) * 0.24);
-      const hy = W < H ? H * (0.58 + 0.08 * rng()) : H * (0.52 + 0.08 * rng());
-      const lumi = (c) => rgbToOklab(c)[0], gL = lumi(cols[0]);
+      // A ring of light, like an eclipse's corona: a crisp rim whose colour turns around it, a soft
+      // bloom outside and a darker disc inside. The ring sits on the vertical axis (usually dead
+      // centre) and always whole on screen. Per seed: size, rim weight, how far the bloom reaches,
+      // how one-sided the light is and how many colours turn around the rim. Dark theme: light is
+      // added in linear RGB with a soft roll-off; light theme: a coloured rim drawn in Oklab on a pale
+      // ground, around a disc a shade brighter, like a moon on paper.
+      const m = Math.min(W, H), pos = rng();
+      const hx = W / 2, hy = W < H && pos > 0.6 ? H * (pos > 0.8 ? 0.4 : 0.6) : H / 2;
+      const room = Math.min(W / 2, hy, H - hy), R = Math.min(m * (0.22 + rng() * 0.16), room * 0.74);
+      const lumi = (c) => rgbToOklab(c)[0], gL = lumi(cols[0]), chroma = (q) => Math.hypot(q[1], q[2]);
       let pal = inks.filter((c) => Math.abs(lumi(c) - gL) > 0.2); if (pal.length < 2) pal = inks;
-      if (!dark) { const vivid = pal.filter((c) => { const q = rgbToOklab(c); return Math.hypot(q[1], q[2]) > 0.06; }); if (vivid.length >= 2) pal = vivid; } // light: coloured inks, not greys
-      const ring = makeLut(spread(pal, 4).concat([spread(pal, 4)[0]])), rot = rng(), th0 = rng() * Math.PI * 2, fz = makeFbm(rng, 2);
-      const lin = (c) => c.map(srgbToLin), g0 = lin(cols[0]), gIn = lin(dark ? mix(cols[0], [0, 0, 0], 0.45) : cols[0]);
-      // In the light theme the ring is a wider band of colour with a fuller bloom: thin ink lines read as a button.
-      const w = Math.max(S * (dark ? 0.9 : 2.2), 1.1 / k), bl = dark ? 0.4 : 0.6, rc = [0, 0, 0];
+      if (!dark) { const vivid = pal.filter((c) => chroma(rgbToOklab(c)) > 0.06); if (vivid.length >= 2) pal = vivid; } // light: coloured inks, not greys
+      const nc = 2 + Math.floor(rng() * 3), sp = spread(pal, nc);
+      if (rng() < 0.5) sp.reverse();
+      const ring = makeLabLut(sp.concat([sp[0]])), rot = rng(), th0 = -Math.PI / 2 + (rng() - 0.5) * 2.4, fz = makeFbm(rng, 2);
+      const w = Math.max(S * (0.35 + rng() * 0.8), 0.7 / k), gw = w * (3 + rng() * 3); // crisp core and its glow
+      const bl = 0.22 + rng() * 0.4, ext = R * (0.12 + rng() * 0.3), sideP = 0.5 + rng() * 1.8;
+      const rc = [0, 0, 0], rgbc = [0, 0, 0];
+      const lin = (c) => c.map(srgbToLin), g0 = lin(cols[0]), gIn = lin(mix(cols[0], [0, 0, 0], 0.5));
+      const G = rgbToOklab(cols[0]), Gin = [Math.min(0.985, G[0] + 0.04), G[1] * 0.6, G[2] * 0.6];
       pixels(ctx, canvas, pv, (X, Y, out) => {
         const dx = X - hx, dy = Y - hy, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx), d = r - R;
         let t = a / (2 * Math.PI) + rot; t -= Math.floor(t);
         ring(t, rc);
-        const side = Math.pow(0.5 + 0.5 * Math.cos(a - th0), dark ? 1.6 : 0.8), wob = 0.85 + 0.15 * fz(Math.cos(a) * 1.5, Math.sin(a) * 1.5);
-        const I = (0.2 + 0.8 * side) * wob * (Math.exp(-(d * d) / (w * w)) * 1.1 + (d > 0 ? bl * Math.exp(-d / (R * (dark ? 0.2 : 0.3))) + 0.12 * Math.exp(-d / R) : 0.25 * Math.exp(d / (R * 0.04))));
-        const inside = clamp01(0.5 - d / Math.max(w, 1 / k)), soft = clamp01(-d / (R * 0.5));
-        for (let q = 0; q < 3; q++) {
-          const bg = g0[q] + (gIn[q] - g0[q]) * inside * (0.6 + 0.4 * soft), c = srgbToLin(rc[q]);
-          out[q] = linToSrgb(dark ? bg + (1 - bg) * (1 - Math.exp(-I * c * 2.2)) : bg + (c - bg) * (1 - Math.exp(-I * 2.4)));
+        const side = 0.18 + 0.82 * Math.pow(0.5 + 0.5 * Math.cos(a - th0), sideP), wob = 0.88 + 0.12 * fz(Math.cos(a) * 1.5, Math.sin(a) * 1.5);
+        const core = Math.exp(-(d * d) / (w * w)), glow = Math.exp(-(d * d) / (gw * gw));
+        const bloom = d > 0 ? Math.exp(-d / ext) + 0.25 * Math.exp(-d / (R * 0.9)) : 0.35 * Math.exp(d / (R * 0.06));
+        const inside = clamp01(0.5 - d * k); // the disc edge, antialiased to the pixel
+        if (dark) {
+          const I = side * wob * (1.25 * core + 0.4 * glow + bl * bloom);
+          oklabInto(rc[0], rc[1], rc[2], rgbc);
+          for (let q = 0; q < 3; q++) {
+            const bg = g0[q] + (gIn[q] - g0[q]) * inside * clamp01(0.55 - d / R), c = srgbToLin(rgbc[q]);
+            out[q] = linToSrgb(bg + (1 - bg) * (1 - Math.exp(-I * c * 2.4)));
+          }
+        } else {
+          const L = Math.max(0.42, Math.min(0.66, rc[0])), boost = 1.25;
+          const aCore = 1 - Math.exp(-side * wob * (2.2 * core + 0.3 * glow)), aBloom = (1 - Math.exp(-side * bl * 0.7 * bloom)) * 0.45;
+          const bL = G[0] + (Gin[0] - G[0]) * inside, ba = G[1] + (Gin[1] - G[1]) * inside, bb = G[2] + (Gin[2] - G[2]) * inside;
+          // Bloom: a tint of the rim colour that never darkens the ground (no grey shadow); core: the rim colour.
+          const tL = bL + Math.max(0, L + 0.25 - bL) * aBloom, ta = ba + (rc[1] * boost - ba) * aBloom, tb = bb + (rc[2] * boost - bb) * aBloom;
+          oklabInto(tL + (L - tL) * aCore, ta + (rc[1] * boost - ta) * aCore, tb + (rc[2] * boost - tb) * aCore, out);
         }
       });
       break;
@@ -504,111 +547,307 @@ function renderArt(canvas, st, view) {
 
     case "curvas": {
       // Relief map plotted in silver: dense hairline contours in one ink on a near-black ground,
-      // brighter on the high ground, with the highest peaks filled in.
+      // brighter on the high ground, with the highest peaks filled in. Each seed surveys its own
+      // land: rolling hills, sharp ridges, pitted basins or islands in a still sea, at its own scale
+      // and line density, with or without filled peaks and accent index lines.
       const labs = cols.map(rgbToOklab), byL = labs.map((_, i) => i).sort((a, b) => labs[a][0] - labs[b][0]);
-      const lo = labs[byL[0]], hi = labs[byL[N - 1]];
-      const g0 = dark ? [lo[0] * 0.45, lo[1] * 0.5, lo[2] * 0.5] : [Math.min(0.97, hi[0] + 0.03), hi[1] * 0.6, hi[2] * 0.6];
-      const ink = dark ? [Math.max(0.9, hi[0]), hi[1] * 0.5, hi[2] * 0.5] : [Math.min(0.3, lo[0]), lo[1], lo[2]];
-      const f1 = makeFbm(rng, 3), fw = makeFbm(rng, 2), sc = 1 / (S * 48), e = 0.0015, LV = 34, seed = st.seed;
-      const height = (x, y) => { const q = fw(x * 0.6, y * 0.6); return f1(x + 0.55 * q + 1.7, y - 0.45 * q + 2.9); };
-      const lw = Math.max(0.6, 1.7 * u * k), peak = 0.6;
+      const lo = labs[byL[0]], hi = labs[byL[N - 1]], chroma = (q) => Math.hypot(q[1], q[2]);
+      const il = inks.map(rgbToOklab), vivid = il.reduce((m, q) => (chroma(q) > chroma(m) ? q : m));
+      const g0 = dark ? [Math.min(0.17, lo[0] * 0.45), lo[1] * 0.5, lo[2] * 0.5] : [Math.max(0.93, Math.min(0.97, hi[0] + 0.03)), hi[1] * 0.5, hi[2] * 0.5];
+      // Line ink: plain silver, the palette's own pale tint, or a two-ink ramp that warms with height.
+      const im = rng(), far = dark ? hi : lo;
+      const silver = dark ? [Math.max(0.92, hi[0]), hi[1] * 0.25, hi[2] * 0.25] : [Math.min(0.28, lo[0]), lo[1] * 0.4, lo[2] * 0.4];
+      const tint = dark ? [Math.max(0.86, hi[0]), hi[1], hi[2]] : [Math.min(0.32, lo[0]), lo[1], lo[2]];
+      const vv = [dark ? Math.max(0.62, vivid[0]) : Math.min(0.5, vivid[0]), vivid[1], vivid[2]];
+      const inkLo = im < 0.45 ? silver : im < 0.75 ? tint : vv, inkHi = im < 0.75 ? inkLo : tint;
+      const accent = chroma(vivid) > 0.05 ? vv : far.map((v, i) => (i ? v : dark ? 1 : 0.15));
+      const kind = Math.floor(rng() * 4); // 0 rolling, 1 ridges, 2 basins, 3 islands
+      const sc = 1 / (S * (kind === 1 ? 60 + rng() * 50 : 38 + rng() * 52)), e = 0.0015, seed = st.seed;
+      const LV = kind === 2 ? 16 + rng() * 16 : 18 + rng() * 24, warp = 0.15 + rng() * 0.4;
+      const f1 = makeFbm(rng, 3), fw = makeFbm(rng, 2);
+      const rngH = [[-0.65, 0.65], [-0.75, 0.6], [-0.45, 0.85], [-0.65, 0.65]][kind];
+      const sea = kind === 3 ? -0.12 + rng() * 0.2 : -9;
+      const height = (x, y) => {
+        const q = fw(x * 0.6, y * 0.6), b = f1(x + warp * q + 1.7, y - warp * q + 2.9);
+        return kind === 1 ? 0.6 - 2 * Math.sqrt(b * b + 0.0015) : kind === 2 ? 2 * Math.sqrt(b * b + 0.002) - 0.5 : b;
+      };
+      const peaks = rng() < 0.65, peak = rngH[1] - (kind === 1 ? 0.07 : 0.12 + rng() * 0.08), peakInk = rng() < 0.5 ? accent : inkHi;
+      const IDX = rng() < 0.55 ? 4 + Math.floor(rng() * 3) : 0, lw0 = (1.1 + rng() * 0.9) * u * k, lw = Math.max(0.6, lw0), lwi = lw * 1.8;
+      const shade = rng() < 0.5; // faint hill shading of the ground
+      const lc = [0, 0, 0];
       pixels(ctx, canvas, pv, (X, Y, out) => {
         const x = X * sc, y = Y * sc, h = height(x, y);
-        const gx = (height(x + e, y) - h) / e, gy = (height(x, y + e) - h) / e, gr = Math.hypot(gx, gy) * sc / k; // height per canvas px
-        const f = (h + 1) * LV, lvl = Math.round(f), dpx = Math.abs(f - lvl) / Math.max(LV * gr, 1e-9);
-        const up = clamp01((h + 0.7) / 1.3), bright = Math.min(1, (0.45 + 0.55 * up) * (0.5 + 0.5 * hash3(lvl, 7, seed)) + (lvl % 5 === 0 ? 0.3 : 0));
-        const gap = 1 / Math.max(LV * gr, 1e-9); // canvas px between neighbouring contours
-        let a = clamp01(lw / 2 + 0.5 - dpx) * bright * (0.3 + 0.7 * clamp01((gap - 1.5) / 3)); // packed lines fade instead of shimmering
-        a = Math.max(a, clamp01((h - peak) / Math.max(gr, 1e-9) + 0.5) * 0.9); // filled peaks
-        oklabInto(g0[0] + (ink[0] - g0[0]) * a, g0[1] + (ink[1] - g0[1]) * a, g0[2] + (ink[2] - g0[2]) * a, out);
+        const gx = (height(x + e, y) - h) / e, gy = (height(x, y + e) - h) / e, gr = Math.max(Math.hypot(gx, gy) * sc / k, 1e-9); // height per canvas px
+        const up = clamp01((h - rngH[0]) / (rngH[1] - rngH[0]));
+        let L0 = g0[0] + (dark ? 0.035 : -0.025) * up + (shade ? (gx - gy) * (dark ? 0.008 : 0.004) : 0);
+        const land = clamp01((h - sea) / gr + 0.5); // coast antialiased
+        // Distance to the nearest contour in canvas px; packed lines blend to their mean coverage
+        // (a tone, not a shimmer) when they come closer than a few pixels, as in small previews.
+        const f = (h + 1) * LV, lvl = Math.round(f), gap = 1 / (LV * gr), dpx = Math.abs(f - lvl) * gap;
+        const index = IDX && lvl % IDX === 0, w = index ? lwi : lw;
+        const sharp = clamp01(w / 2 + 0.5 - dpx), mean = Math.min(1, lw0 * (index ? 1.8 : 1) / gap), blend = clamp01((gap - 2) / 3);
+        const bright = (0.4 + 0.6 * up) * (0.55 + 0.45 * hash3(lvl, 7, seed));
+        let a = (mean + (sharp - mean) * blend) * Math.min(1, bright + (index ? 0.35 : 0)) * land;
+        if (kind === 3) a = Math.max(a, clamp01(1.2 / 2 + 0.5 - Math.abs(h - sea) / gr) * 0.9); // shoreline
+        const t = up;
+        for (let i = 0; i < 3; i++) lc[i] = index && im >= 0.45 ? accent[i] : inkLo[i] + (inkHi[i] - inkLo[i]) * t;
+        if (peaks) { // filled peaks; in the light theme a tint, not a blot
+          const pk = clamp01((h - peak) / gr + 0.5) * (dark ? 0.92 : 0.5);
+          if (pk > a) { a = pk; for (let i = 0; i < 3; i++) lc[i] = peakInk[i]; }
+        }
+        oklabInto(L0 + (lc[0] - L0) * a, g0[1] + (lc[1] - g0[1]) * a, g0[2] + (lc[2] - g0[2]) * a, out);
       });
       break;
     }
 
     case "textil": {
-      // Woven fret motifs on a diamond lattice (square spirals, rings, hooks), printed as a halftone
-      // of fine dots with uneven ink: each motif its own tone, worn patches, wobbly hand-cut edges.
-      const BM = [
+      // Woven fret motifs on a lattice (square spirals, rings, hooks, keys, stepped crosses),
+      // printed as a halftone of fine dots with uneven ink: each motif its own tone, worn patches,
+      // wobbly hand-cut edges. Each seed weaves its own cloth: lattice angle and scale, a small
+      // vocabulary of motifs from the library, how they repeat and turn, dot size, ink and wear.
+      const LIB = [
         ["1111111", "0000001", "1111101", "1000101", "1011101", "1000001", "1111111"], // square spiral
         ["1111111", "1111111", "1100011", "1101011", "1100011", "1111111", "1111111"], // ring and dot
         ["1111111", "1111111", "1100000", "1100110", "1100000", "1111111", "1111111"], // hook
+        ["1111111", "1000001", "1011101", "1010101", "1011101", "1000001", "1111111"], // nested squares
+        ["1111100", "1000100", "1010100", "1010101", "0010101", "0010001", "0011111"], // interlocked S-key
+        ["0001000", "0011100", "0110110", "1100011", "0110110", "0011100", "0001000"], // stepped diamond
+        ["0011100", "0011100", "1110111", "1101011", "1110111", "0011100", "0011100"], // stepped cross
+        ["1111111", "1000000", "1011111", "1010000", "1011111", "1000000", "1111111"], // comb key
+        ["1110000", "1110000", "1111100", "0011100", "0011111", "0000111", "0000111"], // stair
+        ["1111111", "1000001", "1011101", "1010001", "1011111", "1000000", "1111111"], // greek key
       ];
+      const nV = 2 + Math.floor(rng() * 3), voc = [], bag = LIB.map((_, i) => i);
+      for (let i = 0; i < nV; i++) voc.push(bag.splice(Math.floor(rng() * bag.length), 1)[0]);
+      const BM = voc.map((i) => LIB[i].map((r) => Array.from(r, (c) => c === "1")));
       const labs = cols.map(rgbToOklab), byL = labs.map((_, i) => i).sort((a, b) => labs[a][0] - labs[b][0]);
       const lo = labs[byL[0]], hi = labs[byL[N - 1]];
-      const g0 = dark ? [lo[0] * 0.35, lo[1] * 0.4, lo[2] * 0.4] : [Math.min(0.96, hi[0] + 0.02), hi[1], hi[2]];
-      const base = dark ? hi : lo, inkLab = inks.map(rgbToOklab);
-      const M = S * 1.45, C = M * 8, R = Math.SQRT1_2, p = S * 0.36, rh = p * 0.866, seed = st.seed;
-      const fs = makeFbm(rng, 3), fd = makeFbm(rng, 2), ws = 1 / (S * 30), wd = 1 / (S * 4), wob = M * 0.3;
-      const ink = [0, 0, 0];
+      const g0 = dark ? [Math.min(0.16, lo[0] * 0.35), lo[1] * 0.4, lo[2] * 0.4] : [Math.max(0.93, Math.min(0.96, hi[0] + 0.02)), hi[1] * 0.6, hi[2] * 0.6];
+      const base = dark ? [Math.max(0.86, hi[0]), hi[1], hi[2]] : [Math.min(0.3, lo[0]), lo[1], lo[2]], inkLab = inks.map(rgbToOklab);
+      // Ink: worn silver (a hint of each motif's ink), two inks alternating, or every motif its own.
+      const cm = rng(), tintA = cm < 0.45 ? 0.3 : cm < 0.75 ? 0.7 : 0.6;
+      const duo = [Math.floor(rng() * inkLab.length), Math.floor(rng() * inkLab.length)];
+      const th = [Math.PI / 4, Math.PI / 4, 0, Math.atan2(1, 2), Math.PI / 4 + (rng() - 0.5) * 0.25][Math.floor(rng() * 5)];
+      const ca = Math.cos(th), sa = Math.sin(th), G = rng() < 0.75 ? 8 : 9; // 7 modules of motif and 1 or 2 of gap
+      const M = S * (1.15 + rng() * 0.6), C = M * G, p = S * (0.26 + rng() * 0.2), rh = p * 0.866, seed = st.seed;
+      const arr = Math.floor(rng() * 5), turn = Math.floor(rng() * 4);
+      const fs = makeFbm(rng, 3), fd = makeFbm(rng, 2), ws = 1 / (S * (22 + rng() * 20)), wd = 1 / (S * 4), wob = M * (0.15 + rng() * 0.25);
+      const wear = 0.15 + rng() * 0.4, cut = -0.55 + wear * 0.35; // worn patches: how many, how pale
+      const lod = clamp01((p * k - 1.6) / 2); // dots under ~2 canvas px turn into their mean tone
+      const ink = [0, 0, 0], mod = (a, n) => ((a % n) + n) % n;
       pixels(ctx, canvas, pv, (X, Y, out) => {
         const r = Math.round(Y / rh), xo = r & 1 ? p / 2 : 0, c = Math.round((X - xo) / p);
-        const x = c * p + xo, y = r * rh; // this pixel's dot centre: each dot takes one tone, whole
-        let U = (x + y) * R + wob * fd(x * wd, y * wd), V = (y - x) * R + wob * fd(x * wd + 7.3, y * wd - 2.1);
+        const x = lod > 0 ? c * p + xo : X, y = lod > 0 ? r * rh : Y; // each dot takes one tone, whole
+        const U = x * ca + y * sa + wob * fd(x * wd, y * wd), V = y * ca - x * sa + wob * fd(x * wd + 7.3, y * wd - 2.1);
         const ci = Math.floor(U / C), cj = Math.floor(V / C);
-        let m = Math.floor((U / C - ci) * 8), n = Math.floor((V / C - cj) * 8), on = 0;
+        let m = Math.floor((U / C - ci) * G), n = Math.floor((V / C - cj) * G), on = false;
         const hc = hash3(ci, cj, seed);
         if (m < 7 && n < 7) {
-          const type = (((ci - cj) % 3) + 3) % 3, rot = (((ci + cj) % 4) + 4) % 4;
-          if (hc < 0.5) m = 6 - m;
+          const type = arr === 0 ? mod(ci - cj, nV) : arr === 1 ? mod(cj, nV) : arr === 2 ? mod(ci + cj, nV)
+            : arr === 3 ? Math.floor(hash3(ci, cj, seed + 5) * nV) : mod((ci >> 1) + (cj >> 1), nV);
+          const rot = turn === 0 ? mod(ci + cj, 4) : turn === 1 ? 0 : turn === 2 ? mod(ci, 2) * 2 : Math.floor(hash3(ci, cj, seed + 9) * 4);
+          if (turn !== 1 && hc < 0.5) m = 6 - m;
           for (let q = 0; q < rot; q++) { const t = m; m = 6 - n; n = t; }
-          on = BM[type][n].charCodeAt(m) === 49 ? 1 : 0;
+          on = BM[type][n][m];
         }
         let tone = 0;
         if (on) {
           const lvl = Math.floor(hash3(ci, cj, seed + 1) * 3), stain = fs(x * ws, y * ws);
-          tone = (0.5 + 0.25 * lvl) * clamp01(0.85 + 0.5 * stain) * (stain < -0.42 ? 0.35 : 1);
+          tone = (0.55 + 0.2 * lvl) * clamp01(0.9 + 0.6 * stain) * (stain < cut ? 0.3 : 1) * (0.88 + 0.24 * hash3(c, r, seed + 3));
         }
-        const rad = p * 0.5 * Math.sqrt(tone), d = Math.hypot(X - x, Y - y), cov = clamp01((rad - d) * k + 0.5);
-        const q = inkLab[Math.floor(hc * inkLab.length)], a = cov * (0.6 + 0.4 * tone);
-        for (let i = 0; i < 3; i++) ink[i] = base[i] + (q[i] - base[i]) * 0.3;
+        const rad = p * 0.5 * Math.sqrt(tone), d = Math.hypot(X - x, Y - y);
+        const dot = clamp01((rad - d) * k + 0.5), meanCov = tone * 0.9069; // a full dot covers π/(2√3) of its cell
+        const cov = lod > 0 ? meanCov + (dot - meanCov) * lod : meanCov;
+        const qi = cm < 0.45 || cm >= 0.75 ? Math.floor(hc * inkLab.length) : duo[mod(ci + cj, 2)], q = inkLab[qi];
+        const a = cov * (0.62 + 0.38 * tone);
+        for (let i = 0; i < 3; i++) ink[i] = base[i] + (q[i] - base[i]) * tintA;
+        ink[0] = dark ? Math.max(ink[0], 0.62) : Math.min(ink[0], 0.55); // every ink reads against the ground
         oklabInto(g0[0] + (ink[0] - g0[0]) * a, g0[1] + (ink[1] - g0[1]) * a, g0[2] + (ink[2] - g0[2]) * a, out);
       });
       break;
     }
 
     case "pinceladas": {
-      // Dry-brush strokes in overlapping rows, like scales: each a broad curved swipe of loaded
-      // paint with ragged bristle streaks, the palette deepening from one end of the screen to the other.
-      toWall();
-      const labs = cols.map(rgbToOklab), byL = cols.map((_, i) => i).sort((a, b) => labs[a][0] - labs[b][0]);
-      const ramp = makeLabLut(spread(byL.map((i) => cols[i]), 4)), lab = [0, 0, 0], rgb = [0, 0, 0];
+      // Dry-brush strokes in overlapping rows, like scales: each a broad curved swipe of loaded paint
+      // with ragged bristle streaks, painted in zones of colour whose cloudy edges overlap. Each seed
+      // paints its own canvas: a horizon, a diagonal sweep, a swirl or drifting clouds; the stroke
+      // direction, size and curl; and how many of the palette's colours make the zones.
+      const labs = cols.map(rgbToOklab), sorted = cols.map((_, i) => i).sort((a, b) => labs[a][0] - labs[b][0]).map((i) => cols[i]);
+      // Zone colours: neighbours in lightness, so zones read as light and shade of one painting
+      // rather than camouflage; more zones may span more of the palette.
+      const nz = Math.min(N, 2 + Math.floor(rng() * 4)), Ls = sorted.map((c) => rgbToOklab(c)[0]), wins = [];
+      for (let m = nz; m <= N; m++) for (let s0 = 0; s0 + m <= N; s0++) if (Ls[s0 + m - 1] - Ls[s0] <= 0.14 + 0.1 * nz) wins.push([s0, m]);
+      const [w0, wm] = wins.length ? wins[Math.floor(rng() * wins.length)] : [Math.floor(rng() * (N - 1)), 2];
+      const zc = spread(sorted.slice(w0, w0 + wm), nz);
+      const ramp = makeLabLut(zc), lab = [0, 0, 0], rgb = [0, 0, 0];
       const shade = (t, dL) => { ramp(t, lab); oklabInto(lab[0] + dL, lab[1], lab[2], rgb); return css(rgb); };
-      const flip = rng() < 0.5, fz = makeFbm(rng, 2), sz = 1 / (S * 38), seed = st.seed;
+      const cr = rng(), comp = cr < 0.3 ? 0 : cr < 0.58 ? 1 : cr < 0.82 ? 2 : 3; // horizon, diagonal sweep, swirl, clouds
+      const fz = makeFbm(rng, 2), fa = makeFbm(rng, 2), sz = 1 / (S * (30 + rng() * 20)), seed = st.seed, M = Math.min(W, H);
       const pp = (v) => { const m = ((v % 2) + 2) % 2; return m <= 1 ? m : 2 - m; };
-      const tone = (x, y) => { let v = pp(y / H + 0.28 * fz(x * sz, y * sz)); v = v * v * (3 - 2 * v); return flip ? 1 - v : v; };
-      const bgG = ctx.createLinearGradient(0, cy, 0, cy + H);
-      for (let q = 0; q <= 8; q++) bgG.addColorStop(q / 8, shade(tone(cx + W / 2, cy + H * q / 8), -0.02));
-      ctx.fillStyle = bgG; ctx.fillRect(cx, cy, W, H);
-      const rowH = S * 4.6, colW = S * 5.6, reach = S * 28, slant = (rng() - 0.5) * 0.9;
-      ctx.lineCap = "round"; ctx.lineJoin = "round";
-      const P = new Float64Array(22);
-      for (let j = Math.floor((cy - reach) / rowH); j * rowH < cy + H + rowH; j++) {
-        for (let i = Math.floor((cx - reach) / colW); i * colW < cx + W + reach; i++) {
+      const sweep = (rng() < 0.5 ? 1 : -1) * (0.45 + rng() * 0.6), sdx = Math.cos(sweep), sdy = Math.sin(sweep);
+      const vcx = W * (0.25 + rng() * 0.5), vcy = H * (0.3 + rng() * 0.4), spin = rng() < 0.5 ? 1 : -1;
+      const reps = 0.8 + rng() * 0.7, rough = 0.18 + rng() * 0.2;
+      const field = (x, y) => { // 0..1 before zoning
+        const n = rough * fz(x * sz, y * sz);
+        if (comp === 0) return pp(y / H * reps + 0.1 + n);
+        if (comp === 1) return pp(((x - W / 2) * -sdy + (y - H / 2) * sdx) / Math.hypot(W, H) * 1.6 * reps + 0.5 + n);
+        if (comp === 2) return pp(Math.hypot(x - vcx, y - vcy) / M * reps + n * 1.2);
+        return clamp01(0.5 + 1.3 * fa(x * sz * 0.3, y * sz * 0.3) + n * 0.5);
+      };
+      const hard = 0.55 + rng() * 0.35, flip = rng() < 0.5;
+      const tone = (x, y) => { // zones: the field snapped towards the palette stops, with soft transitions
+        let v = field(x, y); v = v * v * (3 - 2 * v); if (flip) v = 1 - v;
+        const q = v * (nz - 1), qi = Math.round(q); return (qi + (q - qi) * (1 - hard)) / (nz - 1);
+      };
+      // Stroke direction: down the canvas, along or across the sweep, round the swirl, or with the drift.
+      const base = comp === 1 ? sweep + (rng() < 0.5 ? 0 : Math.PI / 2) + Math.PI * (rng() < 0.5 ? 1 : 0)
+        : Math.PI / 2 + (rng() - 0.5) * 1.1 + (rng() < 0.2 ? Math.PI : 0);
+      const dirAt = (x, y) => comp === 2 ? Math.atan2(y - vcy, x - vcx) + spin * (Math.PI / 2 - 0.35)
+        : comp === 3 ? base + 0.9 * fa(x * sz * 0.3 + 5.2, y * sz * 0.3) : base;
+      const bg = [0, 0, 0];
+      pixels(ctx, canvas, pv, (X, Y, out) => { ramp(tone(X, Y), bg); oklabInto(bg[0] - 0.03, bg[1], bg[2], out); });
+      toWall();
+      const sizeF = 0.7 + rng() * 0.75, curl = rng() * 0.8, curlBias = (rng() - 0.5) * curl;
+      const rowH = S * 4.4 * sizeF, colW = S * 5.4 * sizeF, reach = S * 30 * sizeF;
+      const gx = Math.cos(base), gy = Math.sin(base); // the rows run across the main stroke direction
+      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+      for (const [qx, qy] of [[cx, cy], [cx + W, cy], [cx, cy + H], [cx + W, cy + H]]) {
+        const a = qx * gx + qy * gy, b = -qx * gy + qy * gx;
+        a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b);
+      }
+      const strokes = [], lightTop = rng() < 0.7;
+      for (let j = Math.floor((a0 - reach) / rowH); j * rowH < a1 + rowH; j++) {
+        for (let i = Math.floor((b0 - reach) / colW); i * colW < b1 + reach; i++) {
           const r = mulberry32(seed * 977 + Math.imul(i, 7919) + Math.imul(j, 104729));
-          const x = (i + (j & 1) * 0.5 + (r() - 0.5) * 0.7) * colW, y = (j + r() * 0.6) * rowH;
-          const t = clamp01(tone(x, y) + (r() - 0.5) * 0.1), L = S * (14 + r() * 10), w = S * (5 + r() * 3.5);
-          const ang = Math.PI / 2 + slant + (r() - 0.5) * 0.5, bend = (r() - 0.5) * 0.7;
-          const dx = Math.cos(ang), dy = Math.sin(ang), nx = -dy, ny = dx;
-          for (let s = 0; s <= 10; s++) { const q = s / 10, b = bend * L * 4 * q * (1 - q) * 0.25;
-            P[s * 2] = x + dx * L * q + nx * b; P[s * 2 + 1] = y + dy * L * q + ny * b; }
-          const line = (o, s0, s1, taper) => {
-            ctx.beginPath();
-            for (let s = Math.ceil(s0 * 10); s <= Math.floor(s1 * 10); s++) {
-              const q = s / 10, oo = o * (1 - taper * q);
-              const px = P[s * 2] + nx * oo, py = P[s * 2 + 1] + ny * oo;
-              s === Math.ceil(s0 * 10) ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
-            }
-            ctx.stroke();
-          };
-          ctx.lineCap = "round"; ctx.globalAlpha = 0.9; ctx.strokeStyle = shade(t, 0); ctx.lineWidth = w * 0.72; line(0, 0.04, 0.6 + r() * 0.2, 0);
-          ctx.lineCap = "butt"; const nb = 34, lw = w / nb;
-          for (let b = 0; b < nb; b++) {
-            ctx.globalAlpha = 0.25 + r() * 0.65; ctx.strokeStyle = shade(t, (r() - 0.4) * 0.12); ctx.lineWidth = lw * (0.6 + r() * 1.6);
-            line((b / (nb - 1) - 0.5 + (r() - 0.5) * 0.04) * w, r() * 0.1, 1 - r() * r() * 0.6, 0.2);
-          }
+          const a = (j + r() * 0.6) * rowH, b = (i + (j & 1) * 0.5 + (r() - 0.5) * 0.7) * colW;
+          const x = a * gx - b * gy, y = a * gy + b * gx, t0 = tone(x, y), t = clamp01(t0 + (r() - 0.5) * 0.12 / nz);
+          strokes.push({ x, y, t, r, j, z: Math.round(t0 * (nz - 1)), dl: (r() - 0.5) * 0.06 });
+        }
+      }
+      // Zone by zone (the lighter ones over the darker, as a cloudy rim), row after row within a zone.
+      strokes.sort((p, q) => (p.z - q.z) * (lightTop ? 1 : -1) || p.j - q.j);
+      ctx.lineJoin = "round";
+      const P = new Float64Array(22);
+      for (const { x, y, t, r, dl } of strokes) {
+        const L = S * (14 + r() * 10) * sizeF, w = S * (5 + r() * 3.5) * sizeF;
+        const ang = dirAt(x, y) + (r() - 0.5) * 0.45, bend = curlBias + (r() - 0.5) * curl;
+        const dx = Math.cos(ang), dy = Math.sin(ang), nx = -dy, ny = dx;
+        for (let s = 0; s <= 10; s++) { const q = s / 10, bb = bend * L * q * q * 0.6;
+          P[s * 2] = x + dx * L * q + nx * bb; P[s * 2 + 1] = y + dy * L * q + ny * bb; }
+        const at = (q, o) => { // point at fraction q along the stroke, offset o across it
+          const x = Math.min(9.999, q * 10), i = x | 0, f = x - i;
+          return [P[i * 2] + (P[i * 2 + 2] - P[i * 2]) * f + nx * o, P[i * 2 + 1] + (P[i * 2 + 3] - P[i * 2 + 1]) * f + ny * o];
+        };
+        const line = (o, s0, s1, taper) => {
+          ctx.beginPath(); let p = at(s0, o * (1 - taper * s0)); ctx.moveTo(p[0], p[1]);
+          for (let s = Math.floor(s0 * 10) + 1; s < s1 * 10; s++) { p = at(s / 10, o * (1 - taper * s / 10)); ctx.lineTo(p[0], p[1]); }
+          p = at(s1, o * (1 - taper * s1)); ctx.lineTo(p[0], p[1]); ctx.stroke();
+        };
+        // A soft wash of paint under the bristles, then the bristles themselves: they start along a
+        // rounded, ragged head (the outer ones a little later) and run out dry at uneven lengths.
+        ctx.lineCap = "round"; ctx.globalAlpha = 0.55; ctx.strokeStyle = shade(t, dl); ctx.lineWidth = w * 0.7; line(0, 0.08, 0.5 + r() * 0.25, 0);
+        const nb = Math.max(10, Math.min(34, Math.round(w * k / 1.4))), lw = w / nb, head = w / L * 0.5;
+        for (let q = 0; q < nb; q++) {
+          const o = q / (nb - 1) - 0.5 + (r() - 0.5) * 0.04, s0 = head * (1 - Math.sqrt(Math.max(0, 1 - 4 * o * o))) + r() * 0.05;
+          ctx.globalAlpha = 0.3 + r() * 0.6; ctx.strokeStyle = shade(t, dl + (r() - 0.4) * 0.12); ctx.lineWidth = lw * (0.7 + r() * 1.4);
+          line(o * w, s0, 1 - r() * r() * 0.65, 0.2);
         }
       }
       ctx.globalAlpha = 1;
+      break;
+    }
+
+    case "alba": {
+      // A single sun disc on the vertical axis: low on the screen and crisp, or huge, soft and half
+      // risen from the bottom edge. Its face shades from one ink to the next; the sky warms towards it.
+      const gi = glowInks(), A = gi[0], B = gi[Math.min(gi.length - 1, 1 + Math.floor(rng() * (gi.length - 1)))];
+      const m = Math.min(W, H), rise = rng() < 0.4, hx = W / 2;
+      const R = rise ? m * (0.55 + rng() * 0.2) : m * (0.2 + rng() * 0.12);
+      const hy = rise ? H + R * (0.05 - rng() * 0.45) : W < H ? H * (0.6 + rng() * 0.12) : H * (0.55 + rng() * 0.08);
+      const soft = rise ? R * (0.06 + rng() * 0.12) : Math.max(R * rng() * 0.03, 0.6 / k), halo = R * (0.5 + rng() * 0.7), hs = 0.25 + rng() * 0.3;
+      const flipFace = rng() < 0.5, bg = [0, 0, 0], ink = [0, 0, 0];
+      pixels(ctx, canvas, pv, (X, Y, out) => {
+        const t = clamp01((Y - cy) / H); groundAt(dark ? t : 1 - t, bg);
+        const d = Math.hypot(X - hx, Y - hy) - R, f = clamp01((Y - (hy - R)) / (2 * R)), u = flipFace ? 1 - f : f;
+        for (let q = 0; q < 3; q++) ink[q] = A[q] + (B[q] - A[q]) * u;
+        let disc = clamp01(0.5 - d / Math.max(soft, 1 / k)); disc = disc * disc * (3 - 2 * disc); // crisp, or a soft limb
+        const I = (d > 0 ? hs * Math.exp(-d / halo) : hs) + 0.12 * clamp01(t * 1.2 - 0.2) * (rise ? 1 : 0.5);
+        lightUp(bg, I, ink, out); // the sky's glow first, then the disc laid over it in its own inks
+        if (disc > 0) {
+          const L = dark ? Math.max(ink[0], 0.7) : Math.max(0.5, Math.min(ink[0], 0.72)), o = [0, 0, 0];
+          oklabInto(L, ink[1], ink[2], o);
+          for (let q = 0; q < 3; q++) out[q] += (o[q] - out[q]) * disc;
+        }
+      });
+      break;
+    }
+
+    case "haz": {
+      // A vertical beam of light on the centre line: a full-height shaft fading towards one end, or
+      // a floating pill. A soft body, a brighter core and sometimes a hairline at its heart; its
+      // colour drifts from one ink to another along its length.
+      const gi = glowInks(), A = gi[0], B = gi[Math.min(gi.length - 1, 1 + Math.floor(rng() * (gi.length - 1)))];
+      const m = Math.min(W, H), pill = rng() < 0.5, hx = W / 2, hy = pill ? (W < H ? H * (0.42 + rng() * 0.16) : H / 2) : H / 2;
+      const half = pill ? H * (0.12 + rng() * 0.16) : H * 4, wb = m * (0.06 + rng() * 0.14), wc = wb * (0.12 + rng() * 0.15);
+      const line = rng() < 0.5, lw = Math.max(S * 0.25, 0.6 / k), fadeTop = rng() < 0.5, spread2 = 0.6 + rng() * 0.8;
+      const bg = [0, 0, 0], ink = [0, 0, 0];
+      pixels(ctx, canvas, pv, (X, Y, out) => {
+        const t = clamp01((Y - cy) / H); groundAt(dark ? t : 1 - t, bg);
+        const dx = X - hx, dy = Math.max(0, Math.abs(Y - hy) - half), dd = Math.hypot(dx, dy * spread2);
+        const env = pill ? 1 : 0.25 + 0.75 * (fadeTop ? t : 1 - t) ** 1.4; // a shaft fades towards one end
+        let I = env * (1.1 * Math.exp(-(dd * dd) / (wb * wb)) + 0.25 * Math.exp(-Math.abs(dd) / (wb * 2.5)) + 1.6 * Math.exp(-(dd * dd) / (wc * wc)));
+        if (line && !pill) I += env * 2 * clamp01(lw * k / 2 + 0.5 - Math.abs(dx) * k) * Math.min(1, lw * k); // hairline, antialiased
+        const u = clamp01((Y - (hy - (pill ? half + wb : H / 2))) / (2 * (pill ? half + wb : H / 2)));
+        for (let q = 0; q < 3; q++) ink[q] = A[q] + (B[q] - A[q]) * u;
+        lightUp(bg, I, ink, out);
+      });
+      break;
+    }
+
+    case "eco": {
+      // Concentric rings of light around a point on the vertical axis, like ripples spreading on
+      // still water: each ring softer and fainter than the last, the colour stepping outward
+      // through the palette. Per seed: crisp hairlines or soft bands, spacing, count and centre.
+      const gi = glowInks(), m = Math.min(W, H), hx = W / 2, hy = W < H ? H * [0.5, 0.5, 0.62, 0.38][Math.floor(rng() * 4)] : H / 2;
+      const n = 3 + Math.floor(rng() * 4), r0 = m * (0.08 + rng() * 0.07), grow = 1.3 + rng() * 0.3, crisp = rng() < 0.55;
+      const A = gi[0], B = gi[Math.min(gi.length - 1, 1 + Math.floor(rng() * (gi.length - 1)))], rings = [];
+      const room = Math.min(W / 2, hy, H - hy) * 0.92; // every ring whole on screen
+      for (let i = 0, r = r0; i < n && r < room; i++, r *= grow) {
+        const f = n > 1 ? i / (n - 1) : 0, c = A.map((v, q) => v + (B[q] - v) * f); // the colour turns from one ink to the next outward
+        rings.push({ r, w: crisp ? Math.max(S * 0.28, 0.7 / k) : r * 0.035, a: (crisp ? 2 : 1.3) * Math.pow(0.72, i), c });
+      }
+      const core = rng() < 0.6, bg = [0, 0, 0], ink = [0, 0, 0];
+      pixels(ctx, canvas, pv, (X, Y, out) => {
+        const t = clamp01((Y - cy) / H); groundAt(dark ? t : 1 - t, bg);
+        const r = Math.hypot(X - hx, Y - hy);
+        let I = core ? 1.4 * Math.exp(-(r * r) / (r0 * r0 * 0.15)) : 0, ws = 1e-9; ink[0] = ink[1] = ink[2] = 0;
+        if (core) { const w = I + 1e-9; for (let q = 0; q < 3; q++) ink[q] += gi[0][q] * w; ws += w; }
+        for (const g of rings) {
+          const d = (r - g.r) / g.w, v = g.a * Math.exp(-d * d) + g.a * 0.08 * Math.exp(-Math.abs(r - g.r) / (g.r * 0.2));
+          I += v; for (let q = 0; q < 3; q++) ink[q] += g.c[q] * v; ws += v;
+        }
+        for (let q = 0; q < 3; q++) ink[q] /= ws;
+        lightUp(bg, I, ink, out);
+      });
+      break;
+    }
+
+    case "filo": {
+      // A thin line of light across the screen, as if from a slit: a crisp horizontal hairline at
+      // the centre or a golden height, its glow spilling more to one side and fading towards the edges.
+      const gi = glowInks(), A = gi[0], B = gi[Math.min(gi.length - 1, 1 + Math.floor(rng() * (gi.length - 1)))];
+      const hy = H * [0.5, 0.5, 0.382, 0.618][Math.floor(rng() * 4)], lw = Math.max(S * (0.2 + rng() * 0.35), 0.6 / k);
+      const up = S * (8 + rng() * 30), dn = up * (0.25 + rng() * 0.6), below = rng() < 0.4, ex = W * (0.35 + rng() * 0.6), bloom = 0.35 + rng() * 0.4;
+      const bg = [0, 0, 0], ink = [0, 0, 0];
+      pixels(ctx, canvas, pv, (X, Y, out) => {
+        const t = clamp01((Y - cy) / H); groundAt(dark ? t : 1 - t, bg);
+        const dy = Y - hy, dx = (X - W / 2) / ex, env = Math.exp(-dx * dx), side = (dy < 0) !== below ? up : dn;
+        const lineCov = clamp01(lw * k / 2 + 0.5 - Math.abs(dy) * k) * Math.min(1, lw * k);
+        const I = 2.4 * lineCov * (0.35 + 0.65 * env) + env * (bloom * Math.exp(-Math.abs(dy) / side) + 0.6 * Math.exp(-(dy * dy) / (lw * lw * 9)));
+        const u = clamp01(Math.abs(dx) * 0.8);
+        for (let q = 0; q < 3; q++) ink[q] = A[q] + (B[q] - A[q]) * u;
+        lightUp(bg, I, ink, out);
+      });
       break;
     }
 

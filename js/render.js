@@ -645,24 +645,59 @@ function renderMaterial(canvas, st, view) {
       break;
     }
     case "oleaje": {
-      // Layered swell, like stacked paper cut-outs: broad S-curved bands that step through the
-      // palette from its darkest tone to its lightest, each lighter layer casting a soft shadow on
-      // the one below. Dragging past the last band runs the ramp back, so the swell never ends.
-      const labs = cols.map(rgbToOklab), order = cols.map((_, i) => i).sort((a, b) => labs[a][0] - labs[b][0]);
-      const ramp = makeLabLut(spread(order.map((i) => cols[i]), 5));
-      const nb = 8 + Math.floor(rng() * 3), period = 2 * nb - 2;
-      const ang = (Math.floor(rng() * 4) + 0.5) * TAU / 4 + (rng() - 0.5) * 0.4, dx = Math.cos(ang), dy = Math.sin(ang);
-      const span = Math.abs(W * dx) + Math.abs(H * dy), bw = span / nb, L = Math.max(W, H) * (1.2 + rng() * 0.5);
-      const A1 = bw * (1.3 + rng() * 0.6), A2 = bw * (0.1 + rng() * 0.08), p1 = rng() * TAU, p2 = rng() * TAU, Ls = span * 0.9;
+      // Layered swell, like stacked paper cut-outs: S-curved bands stepping through a ramp from dark
+      // to light, each lighter layer casting a soft shadow on the one below. Every seed composes its
+      // own swell: direction, straight or arcing layers, wave form and frequency, the number and
+      // rhythm of the layers, and which stretch of the palette the ramp runs through. Dragging past
+      // the last band runs the ramp back, so the swell never ends.
+      const labs = cols.map(rgbToOklab), sorted = cols.map((_, i) => i).sort((a, b) => labs[a][0] - labs[b][0]).map((i) => cols[i]);
+      const chroma = (q) => Math.hypot(q[1], q[2]), rm = rng();
+      let stops;
+      if (rm < 0.4 || N < 4) stops = spread(sorted, 5); // the whole palette, dark to light
+      else if (rm < 0.7) { // one stretch of it: a closer, calmer harmony
+        const m = Math.max(3, Math.ceil(N * (0.45 + rng() * 0.2))), s0 = Math.floor(rng() * (N - m + 1));
+        stops = spread(sorted.slice(s0, s0 + m), 5);
+      } else { // tonal: one ink from deep to pale, its hue drifting a little (navy to periwinkle)
+        const il = inks.map(rgbToOklab), best = il.reduce((m, q) => (chroma(q) > chroma(m) ? q : m));
+        const q = rng() < 0.6 ? best : il[Math.floor(rng() * il.length)], h0 = Math.atan2(q[2], q[1]), C = Math.max(0.02, chroma(q));
+        const L0 = Math.min(rgbToOklab(sorted[0])[0], 0.3), L1 = Math.max(rgbToOklab(sorted[N - 1])[0], 0.82), hs = (rng() - 0.5) * 0.6;
+        stops = [0, 0.25, 0.5, 0.75, 1].map((t) => oklchRgb(L0 + (L1 - L0) * t, C * (0.45 + 0.75 * Math.sin(Math.PI * (0.15 + 0.7 * t))), h0 + hs * (t - 0.5)));
+      }
+      const ramp = makeLabLut(stops);
+      const mirror = rng() < 0.25; // the screen spans the ramp there and back (dark-light-dark)
+      const nb = mirror ? 4 + Math.floor(rng() * 3) : 5 + Math.floor(rng() * 8), period = 2 * nb - 2;
+      const ang = rng() < 0.7 ? (Math.floor(rng() * 4) + 0.5) * TAU / 4 + (rng() - 0.5) * 0.5 : rng() * TAU; // mostly diagonal
+      const dx = Math.cos(ang), dy = Math.sin(ang), span = Math.abs(W * dx) + Math.abs(H * dy);
+      const bw = span / (mirror ? period : nb), M = Math.max(W, H);
+      const radial = rng() < 0.3, D = span * (0.75 + rng() * 0.7); // arcs around a centre beyond the screen
+      const ccx = W / 2 - dx * D, ccy = H / 2 - dy * D;
+      const form = Math.floor(rng() * 4); // sine, cresting, double, organic
+      const L = M * (0.7 + rng() * 1.1), A1 = Math.min(bw * (0.5 + rng() * 1.7), L * 0.3); // slope at most ~1.9: no folds
+      const p1 = rng() * TAU, p2 = rng() * TAU, mA = rng() * 0.3, drift = rng() * 0.14, sk = 0.5 + rng() * 0.4;
+      const fo = form === 3 ? makeFbm(rng, 2) : null, mr = Math.max(1, Math.round(TAU * D / L));
+      const wave = (th, a, s) => form === 0 ? Math.sin(th) : form === 1 ? Math.sin(th + sk * Math.sin(th))
+        : form === 2 ? 0.8 * Math.sin(th) + 0.3 * Math.sin(2 * th + p2) : 1.5 * fo(a / L * 1.6, s / span * 0.3);
+      // Layer rhythm: a gentle warp of the band index makes some layers broad and others thin.
+      const aw = rng() * 0.55, nW = nb * (0.7 + rng() * 0.9), pw = rng() * TAU;
       const field = (X, Y) => {
-        const x = X - W / 2, y = Y - H / 2, s = x * dx + y * dy, a = y * dx - x * dy;
-        return (s + A1 * Math.sin(a / L * TAU + p1) + A2 * Math.sin(a / (L * 0.6) * TAU + p2 + s / Ls * TAU)) / bw + nb / 2;
+        let s, a, th;
+        if (radial) {
+          const x = X - ccx, y = Y - ccy, r = Math.hypot(x, y), t = Math.atan2(y, x);
+          s = r - D; a = t * D; th = mr * t + p1 + drift * s / span * TAU;
+          s += A1 * Math.min(1, r / D) * (1 + mA * Math.sin(s / span * Math.PI + p2)) * wave(th, a, s);
+        } else {
+          const x = X - W / 2, y = Y - H / 2;
+          s = x * dx + y * dy; a = y * dx - x * dy; th = a / L * TAU + p1 + drift * s / span * TAU;
+          s += A1 * (1 + mA * Math.sin(s / span * Math.PI + p2)) * wave(th, a, s);
+        }
+        const f = s / bw + (mirror ? period / 2 : nb / 2);
+        return f + aw * Math.sin(TAU * f / nW + pw) * nW / TAU;
       };
       const tone = (i) => { const m = ((i % period) + period) % period; return (m < nb ? m : period - m) / (nb - 1); };
-      const sd = S * 1.6, sh = st.theme === "light" ? 0.045 : 0.07, c = [0, 0, 0], n = [0, 0, 0], e = 0.5;
+      const sd = S * (1 + rng() * 1.6), sh = st.theme === "light" ? 0.04 : 0.065, c = [0, 0, 0], n = [0, 0, 0], e = 0.5;
       pixels(ctx, canvas, { k, ox, oy }, (X, Y, out) => {
-        const f = field(X, Y), g = Math.hypot(field(X + e, Y) - f, field(X, Y + e) - f) / e * bw; // |∇| in design px per px
-        const i = Math.floor(f), fr = f - i, up = bw / Math.max(g, 1e-6);
+        const f = field(X, Y), g = Math.hypot(field(X + e, Y) - f, field(X, Y + e) - f) / e; // bands per design px
+        const i = Math.floor(f), fr = f - i, up = 1 / Math.max(g, 1e-9); // design px per band, across
         const t = tone(i), tUp = tone(i + 1), tDn = tone(i - 1);
         ramp(t, c);
         // The lighter neighbour sits on top and shades this band near their shared edge.

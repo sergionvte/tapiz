@@ -85,7 +85,7 @@ const NAMES_EN = {
   // abstract & gradients
   liquido: "Liquid", papel: "Paper", memphis: "Memphis", topografia: "Topographic", curvas: "Contours", textil: "Textile", pinceladas: "Brushstrokes", capas: "Layers",
   malla: "Mesh", aurora: "Aurora", orbes: "Orbs", seda: "Silk", lineal: "Linear",
-  granulado: "Grainy", halo: "Halo", holografico: "Holographic", campos: "Colour fields", mercurio: "Liquid metal",
+  granulado: "Grainy", halo: "Halo", holografico: "Holographic", campos: "Colour fields", mercurio: "Liquid metal", alba: "Dawn", haz: "Beam", eco: "Echo", filo: "Edge",
   // palettes
   costa: "Coast", atardecer: "Sunset", retro: "Retro", oceano: "Ocean", bosque: "Forest", lavanda: "Lavender", neon: "Neon",
   menta: "Mint", arena: "Sand", sorbete: "Sorbet", mediterraneo: "Mediterranean", miel: "Honey", granada: "Pomegranate",

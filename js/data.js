@@ -135,6 +135,7 @@ const GRADIENTS = [
   ["malla", "Malla"], ["aurora", "Aurora"], ["orbes", "Orbes"],
   ["seda", "Seda"], ["lineal", "Lineal"], ["capas", "Capas"],
   ["granulado", "Granulado"], ["halo", "Halo"], ["holografico", "Holográfico"], ["campos", "Campos"], ["mercurio", "Mercurio"],
+  ["alba", "Alba"], ["haz", "Haz"], ["eco", "Eco"], ["filo", "Filo"],
 ];
 const DESIGNS = { material: SHAPES, abstract: ABSTRACTS, gradient: GRADIENTS };
 const DEFAULT_CUSTOM = ["#1b1f3b", "#53489a", "#e85d75", "#f6a96c", "#f8e1b8", "#fdf6ec"];
