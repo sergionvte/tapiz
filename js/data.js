@@ -141,6 +141,32 @@ const DESIGNS = { material: SHAPES, abstract: ABSTRACTS, gradient: GRADIENTS };
 const DEFAULT_CUSTOM = ["#1b1f3b", "#53489a", "#e85d75", "#f6a96c", "#f8e1b8", "#fdf6ec"];
 
 // Values measured from the original wallpaper (1080 px wide): cell 20.12, hole radius 3.9.
+// Per-design settings shown in Ajustes: [key, Spanish label, English label]. Each is a 0–100 slider
+// whose middle (50) is the design's own look; renderers read them with knob() (render.js).
+const DESIGN_PARAMS = {
+  oleaje: [["layers", "Capas", "Layers"], ["wave", "Ondulación", "Waviness"], ["shadow", "Sombra", "Shadow"]],
+  liquido: [["contrast", "Contraste de las vetas", "Vein contrast"]],
+  papel: [["wave", "Ondulación", "Waviness"], ["shadow", "Sombra", "Shadow"]],
+  memphis: [["density", "Densidad", "Density"], ["size", "Tamaño de las figuras", "Shape size"], ["weight", "Grosor del trazo", "Stroke weight"]],
+  curvas: [["density", "Densidad de líneas", "Line density"], ["terrain", "Escala del terreno", "Terrain scale"], ["weight", "Grosor de línea", "Line weight"]],
+  textil: [["motif", "Tamaño del motivo", "Motif size"], ["dot", "Tamaño del punto", "Dot size"], ["wear", "Desgaste", "Wear"]],
+  pinceladas: [["brush", "Tamaño del pincel", "Brush size"], ["texture", "Textura de la pintura", "Paint texture"], ["curl", "Curvatura", "Curl"], ["canvas", "Trama del lienzo", "Canvas weave"]],
+  malla: [["blur", "Difuminado", "Blending"], ["warp", "Ondulación", "Warp"]],
+  aurora: [["power", "Intensidad", "Intensity"], ["height", "Altura", "Height"], ["stars", "Estrellas", "Stars"]],
+  orbes: [["count", "Cantidad", "Amount"], ["size", "Tamaño", "Size"]],
+  seda: [["folds", "Pliegues", "Folds"], ["sheen", "Brillo", "Sheen"]],
+  lineal: [["angle", "Ángulo", "Angle"], ["curve", "Curvatura", "Curve"]],
+  capas: [["layers", "Capas", "Layers"], ["wave", "Ondulación", "Waviness"]],
+  halo: [["size", "Tamaño", "Size"], ["rim", "Grosor del aro", "Rim weight"], ["glow", "Resplandor", "Glow"]],
+  holografico: [["ripples", "Ondas", "Ripples"], ["sheen", "Brillo", "Sheen"]],
+  campos: [["edges", "Bordes difusos", "Soft edges"], ["margin", "Márgenes", "Margins"]],
+  mercurio: [["ripples", "Ondas", "Ripples"], ["horizon", "Horizonte", "Horizon"]],
+  alba: [["size", "Tamaño", "Size"], ["height", "Altura", "Height"], ["glow", "Resplandor", "Glow"]],
+  haz: [["width", "Ancho", "Width"], ["power", "Intensidad", "Intensity"]],
+  eco: [["spacing", "Separación", "Spacing"], ["weight", "Grosor", "Weight"]],
+  filo: [["height", "Altura", "Height"], ["weight", "Grosor", "Weight"], ["glow", "Resplandor", "Glow"]],
+};
+
 const ORIGINAL = { theme: "dark", base: "#1c1b3c", bottomAuto: true, bottom: "#0a0a16", dotAuto: true, dot: "#03040d",
                    pattern: "perforado", size: 20.1, dotSize: 39, contrast: 100, grad: 100, grain: 45, soft: 0, relief: 0, panX: 0, panY: 0 };
 const MAX_SIDE = 8192;

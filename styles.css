@@ -443,3 +443,8 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .gp-item { display: inline-flex; align-items: center; gap: 2px; border-radius: var(--r-sm); padding: 2px; }
 .gp-item.sel { box-shadow: 0 0 0 2px var(--accent); }
 .gp-item button { min-height: 28px; width: 24px; padding: 0; background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; }
+
+/* Per-design settings (built by app.js from DESIGN_PARAMS) */
+.dp-box { display: grid; gap: 12px; min-width: 0; }
+.dp-box[hidden] { display: none; }
+.dp-box .btns { justify-content: flex-start; }

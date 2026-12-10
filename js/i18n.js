@@ -20,7 +20,7 @@ const STR = {
   custom: ["Personalizado", "Custom"],
   tiles: [(a, cut) => `${a} baldosas${cut ? " · bordes cortados" : ""}`, (a, cut) => `${a} tiles${cut ? " · cropped edges" : ""}`],
   sharp: ["nítido", "sharp"],
-  continuous: ["continuo", "continuous"], none: ["ninguna", "none"], fine: ["fino", "fine"],
+  continuous: ["continuo", "continuous"], none: ["ninguna", "none"], fine: ["fino", "fine"], auto: ["original", "original"], resetSettings: ["Restablecer ajustes", "Reset settings"],
   gradPoint: [(n) => `Color del punto ${n}`, (n) => `Colour of point ${n}`], removePoint: [(n) => `Quitar el punto ${n}`, (n) => `Remove point ${n}`],
   flat: ["plano", "flat"],
   plain: ["liso", "plain"],

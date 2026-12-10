@@ -46,6 +46,13 @@ function palette(st) {
 // Drag-to-move: st.panX/panY slide the design under the screen. They are in units of the design
 // scale, so a moved design keeps its framing when the scale changes. Returns the offset in wallpaper
 // px of the design point shown at the screen's top-left corner.
+// Per-design settings (DESIGN_PARAMS in data.js): sliders from 0 to 100, 50 being the design's
+// own look. knob() maps 0 → lo, 50 → mid and 100 → hi.
+function knob(st, id, key, lo, mid, hi) {
+  const raw = st.dp && st.dp[id] && st.dp[id][key], v = Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) / 100 : 0.5;
+  return v < 0.5 ? lo + (mid - lo) * v * 2 : mid + (hi - mid) * (v - 0.5) * 2;
+}
+
 function camera(st, W, H) {
   const S = st.size * Math.min(W, H) / 1080;
   return { cx: (+st.panX || 0) * S, cy: (+st.panY || 0) * S };
@@ -665,14 +672,14 @@ function renderMaterial(canvas, st, view) {
       }
       const ramp = makeLabLut(stops);
       const mirror = rng() < 0.25; // the screen spans the ramp there and back (dark-light-dark)
-      const nb = mirror ? 4 + Math.floor(rng() * 3) : 5 + Math.floor(rng() * 8), period = 2 * nb - 2;
+      const nb = Math.max(3, Math.round(knob(st, "oleaje", "layers", 0.5, 1, 2) * (mirror ? 4 + Math.floor(rng() * 3) : 5 + Math.floor(rng() * 8)))), period = 2 * nb - 2;
       const ang = rng() < 0.7 ? (Math.floor(rng() * 4) + 0.5) * TAU / 4 + (rng() - 0.5) * 0.5 : rng() * TAU; // mostly diagonal
       const dx = Math.cos(ang), dy = Math.sin(ang), span = Math.abs(W * dx) + Math.abs(H * dy);
       const bw = span / (mirror ? period : nb), M = Math.max(W, H);
       const radial = rng() < 0.3, D = span * (0.75 + rng() * 0.7); // arcs around a centre beyond the screen
       const ccx = W / 2 - dx * D, ccy = H / 2 - dy * D;
       const form = Math.floor(rng() * 4); // sine, cresting, double, organic
-      const L = M * (0.7 + rng() * 1.1), A1 = Math.min(bw * (0.5 + rng() * 1.7), L * 0.3); // slope at most ~1.9: no folds
+      const L = M * (0.7 + rng() * 1.1), A1 = Math.min(bw * (0.5 + rng() * 1.7), L * 0.3) * knob(st, "oleaje", "wave", 0.1, 1, 1.2); // slope at most ~1.9: no folds
       const p1 = rng() * TAU, p2 = rng() * TAU, mA = rng() * 0.3, drift = rng() * 0.14, sk = 0.5 + rng() * 0.4;
       const fo = form === 3 ? makeFbm(rng, 2) : null, mr = Math.max(1, Math.round(TAU * D / L));
       const wave = (th, a, s) => form === 0 ? Math.sin(th) : form === 1 ? Math.sin(th + sk * Math.sin(th))
@@ -694,7 +701,7 @@ function renderMaterial(canvas, st, view) {
         return f + aw * Math.sin(TAU * f / nW + pw) * nW / TAU;
       };
       const tone = (i) => { const m = ((i % period) + period) % period; return (m < nb ? m : period - m) / (nb - 1); };
-      const sd = S * (1 + rng() * 1.6), sh = st.theme === "light" ? 0.04 : 0.065, c = [0, 0, 0], n = [0, 0, 0], e = 0.5;
+      const sd = S * (1 + rng() * 1.6), sh = (st.theme === "light" ? 0.04 : 0.065) * knob(st, "oleaje", "shadow", 0, 1, 2.5), c = [0, 0, 0], n = [0, 0, 0], e = 0.5;
       pixels(ctx, canvas, { k, ox, oy }, (X, Y, out) => {
         const f = field(X, Y), g = Math.hypot(field(X + e, Y) - f, field(X, Y + e) - f) / e; // bands per design px
         const i = Math.floor(f), fr = f - i, up = 1 / Math.max(g, 1e-9); // design px per band, across

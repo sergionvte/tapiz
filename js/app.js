@@ -4,7 +4,7 @@
 
   // Everything that defines a design (shared by favourites and links).
   const DESIGN_KEYS = ["tiles", "style", "theme", "base", "bottomAuto", "bottom", "dotAuto", "dot", "pattern", "shape", "abstract",
-    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "topoChaos", "fluid", "solidRows", "solidAuto", "solidColor", "solidFade", "solidGrad", "panX", "panY", "gpts", "gmode", "gsoft", "gwarp", "gsteps", "granAmt", "granSize"];
+    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "topoChaos", "fluid", "solidRows", "solidAuto", "solidColor", "solidFade", "solidGrad", "panX", "panY", "gpts", "gmode", "gsoft", "gwarp", "gsteps", "granAmt", "granSize", "dp"];
 
   // Designs saved before drag-to-move existed carry no offset: they open unmoved.
   const UNMOVED = { panX: 0, panY: 0 };
@@ -15,7 +15,7 @@
     style: "pattern", shape: "bauhaus", abstract: "liquido", gradient: "malla",
     palette: "costa", lastPalette: "costa", layers: 10, seed: 7, custom: DEFAULT_CUSTOM.slice(), menubar: false,
     topoWidth: 40, topoLines: 50, topoShade: 70, topoChaos: 40, fluid: 50, solidRows: 0, solidAuto: true, solidColor: "#1b1f3b", solidFade: false, solidGrad: false,
-    gpts: null, gmode: "suave", gsoft: 50, gwarp: 0, gsteps: 0, granAmt: 50, granSize: 0,
+    gpts: null, gmode: "suave", gsoft: 50, gwarp: 0, gsteps: 0, granAmt: 50, granSize: 0, dp: {},
   }, ORIGINAL);
   try {
     const saved = JSON.parse(localStorage.getItem("tapiz-state") || localStorage.getItem("perforado-state") || "null");
@@ -45,6 +45,13 @@
     state.relief = Math.max(0, Math.min(100, +state.relief || 0));
     state.menubar = !!state.menubar;
     for (const [k, d] of [["topoWidth", 40], ["topoLines", 50], ["topoShade", 70], ["topoChaos", 40], ["fluid", 50], ["gsoft", 50], ["gwarp", 0], ["granAmt", 50], ["granSize", 0]]) state[k] = Number.isFinite(+state[k]) ? Math.max(0, Math.min(100, +state[k])) : d;
+    // Per-design settings: only known designs and keys, each 0–100; the default (50) isn't stored.
+    const dp = {};
+    if (state.dp && typeof state.dp === "object") for (const [id, list] of Object.entries(DESIGN_PARAMS)) {
+      const src = state.dp[id]; if (!src || typeof src !== "object") continue;
+      for (const [key] of list) { const v = +src[key]; if (Number.isFinite(v) && Math.round(v) !== 50) (dp[id] ||= {})[key] = Math.max(0, Math.min(100, Math.round(v))); }
+    }
+    state.dp = dp;
     state.menuPx = Math.max(0, Math.min(400, Math.round(+state.menuPx || 0)));
     state.solidRows = Math.max(0, Math.min(200, Math.round(+state.solidRows || 0)));
     state.solidAuto = state.solidAuto !== false;
@@ -495,6 +502,36 @@
     gsoft: (v) => `${v}%`, gwarp: (v) => (+v === 0 ? t("none") : `${v}%`), gsteps: (v) => (+v < 2 ? t("continuous") : `${v}`),
   };
 
+  // Sliders for the current design's own settings (DESIGN_PARAMS), rebuilt when the design changes.
+  let dpFor = null;
+  function renderDesignParams() {
+    const id = currentDesign(), list = DESIGN_PARAMS[id] || [], box = $("dpBox"), vals = state.dp[id] || {};
+    box.hidden = !list.length || state.tab !== "adjust";
+    if (dpFor !== id + (EN ? ":en" : "")) {
+      dpFor = id + (EN ? ":en" : "");
+      box.replaceChildren(...list.map(([key, es, en]) => {
+        const wrap = document.createElement("div"), lab = document.createElement("label"), out = document.createElement("output"), inp = document.createElement("input");
+        wrap.className = "slider"; inp.type = "range"; inp.min = 0; inp.max = 100; inp.step = 1; inp.id = "dp-" + key; inp.dataset.key = key;
+        lab.htmlFor = inp.id; lab.textContent = EN ? en : es; out.htmlFor = inp.id; out.id = inp.id + "Out";
+        inp.addEventListener("input", () => {
+          const v = +inp.value, cur = (state.dp[id] ||= {});
+          if (v === 50) delete cur[key]; else cur[key] = v;
+          if (!Object.keys(cur).length) delete state.dp[id];
+          out.textContent = dpLabel(v); $("dpReset").hidden = !state.dp[id]; drawLive();
+        });
+        inp.addEventListener("dblclick", () => { inp.value = 50; inp.dispatchEvent(new Event("input", { bubbles: true })); });
+        wrap.append(lab, out, inp); return wrap;
+      }));
+      const reset = document.createElement("button");
+      reset.type = "button"; reset.className = "ghost small"; reset.id = "dpReset"; reset.textContent = t("resetSettings");
+      reset.addEventListener("click", () => { checkpoint(); delete state.dp[id]; syncInputs(); draw(); });
+      const row = document.createElement("div"); row.className = "btns"; row.append(reset); box.append(row);
+    }
+    box.querySelectorAll("input[type=range]").forEach((inp) => { const v = vals[inp.dataset.key] ?? 50; inp.value = v; $(inp.id + "Out").textContent = dpLabel(v); paintRange(inp); });
+    const rb = $("dpReset"); if (rb) rb.hidden = !state.dp[id];
+  }
+  const dpLabel = (v) => (v === 50 ? t("auto") : `${v > 50 ? "+" : "−"}${Math.abs(v - 50) * 2}%`);
+
   function syncInputs() {
     const d = dims(), pal = palette(Object.assign({}, state, { contrast: 100 }));
     const mat = state.style !== "pattern";
@@ -529,6 +566,7 @@
     check("style-" + state.style); check("pattern-" + state.pattern); check("shape-" + state.shape);
     check("abstract-" + state.abstract); check("gradient-" + state.gradient); check("pal-" + state.palette);
     $("gmode").value = state.gmode; renderPointList(); syncPoints();
+    renderDesignParams();
     Object.keys(sliders).forEach((k) => { if (k !== "size") { $(k).value = state[k]; $(k + "Out").textContent = sliders[k](state[k]); } });
     syncScale();
     $("seedOut").textContent = t("variation", state.seed);
