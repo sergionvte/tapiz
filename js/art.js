@@ -273,8 +273,23 @@ function renderArt(canvas, st, view) {
       // with a fine grain (like a sprayed or risograph print) instead of blended smoothly. The grain is
       // tied to the design, so it stays put when the design is moved.
       const s0 = 1 + Math.floor(rng() * Math.max(1, N - 3));
-      const lut = makeLut([cols[0], cols[s0], cols[Math.min(N - 1, s0 + 1)], cols[Math.min(N - 1, s0 + 2)]]);
-      const fx = makeFbm(rng, 2), sc = 1 / (S * 95), A = S * 34, seed = st.seed;
+      // An even ramp: the glow's colours ordered by how far their lightness is from the ground (so it
+      // never turns back on itself and makes rings), each step given room in proportion to how
+      // different its colours are, then blurred so no stop shows as a plateau or a kink.
+      const g0 = rgbToOklab(cols[0]), stops = [cols[s0], cols[Math.min(N - 1, s0 + 1)], cols[Math.min(N - 1, s0 + 2)]]
+        .filter((c, i, l) => l.indexOf(c) === i).map(rgbToOklab).sort((p, q) => Math.abs(p[0] - g0[0]) - Math.abs(q[0] - g0[0]));
+      const labs = [g0, ...stops], pos = [0];
+      for (let i = 1; i < labs.length; i++) pos.push(pos[i - 1] + 1e-4 + Math.hypot(labs[i][0] - labs[i - 1][0], labs[i][1] - labs[i - 1][1], labs[i][2] - labs[i - 1][2]));
+      const LN = 1024, raw = new Float32Array(LN * 3), sm = new Float32Array(LN * 3), tot = pos[pos.length - 1];
+      for (let i = 0, j = 0; i < LN; i++) {
+        const x = i / (LN - 1) * tot; while (j < labs.length - 2 && x > pos[j + 1]) j++;
+        const f = clamp01((x - pos[j]) / (pos[j + 1] - pos[j])); for (let q = 0; q < 3; q++) raw[i * 3 + q] = labs[j][q] + (labs[j + 1][q] - labs[j][q]) * f;
+      }
+      const BR = 70; // blur radius in LUT entries (~7% of the ramp), clamped at the ends
+      for (let i = 0; i < LN; i++) for (let q = 0; q < 3; q++) { let acc = 0; for (let d = -BR; d <= BR; d++) acc += raw[Math.max(0, Math.min(LN - 1, i + d)) * 3 + q]; sm[i * 3 + q] = acc / (2 * BR + 1); }
+      const lut = (t, out) => { const x = clamp01(t) * (LN - 1), i = Math.min(LN - 2, x | 0), f = x - i, p = i * 3;
+        oklabInto(sm[p] + (sm[p + 3] - sm[p]) * f, sm[p + 1] + (sm[p + 4] - sm[p + 1]) * f, sm[p + 2] + (sm[p + 5] - sm[p + 2]) * f, out); };
+      const fx = makeFbm(rng, 2), sc = 1 / (S * 110), A = S * 26, seed = st.seed; // a broad, gentle warp: no lumps in the glow
       const gx0 = W * (0.15 + 0.7 * rng()), gy0 = H * (1.02 + 0.1 * rng()), R = Math.max(W, H) * (0.62 + 0.14 * rng()), sk = (rng() - 0.5) * 0.6;
       const gx1 = W * (rng() < 0.5 ? -0.1 : 1.1), gy1 = H * (0.2 + 0.25 * rng()), R1 = Math.min(W, H) * 0.7;
       // Graininess (0–100, 50 = the original look) and grain size: 0 = one canvas pixel, up to ~6
