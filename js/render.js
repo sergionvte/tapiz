@@ -666,25 +666,27 @@ function renderMaterial(canvas, st, view) {
       const labs = cols.map(rgbToOklab), sorted = cols.map((_, i) => i).sort((a, b) => labs[a][0] - labs[b][0]).map((i) => cols[i]);
       const chroma = (q) => Math.hypot(q[1], q[2]), rm = rng();
       let stops;
-      // Stops at even steps of lightness, not of list position: palettes with one or two dark tones
-      // and many light accents would otherwise ramp almost entirely through the light ones.
-      const evenL = (list, n) => {
+      // Stops that differ most from each other (Oklab, hue weighted over lightness), from the darkest
+      // and lightest outwards: the ramp keeps the palette's range and its distinct hues instead of
+      // several near-identical greys or one crowd of light accents.
+      const distinct = (list, n) => {
         if (list.length <= n) return list.slice();
-        const L = list.map((c) => rgbToOklab(c)[0]), used = [];
-        for (let q = 0; q < n; q++) {
-          const tg = L[0] + (L[L.length - 1] - L[0]) * q / (n - 1);
-          let bi = -1; for (let i = 0; i < L.length; i++) if (!used.includes(i) && (bi < 0 || Math.abs(L[i] - tg) < Math.abs(L[bi] - tg))) bi = i;
+        const q = list.map(rgbToOklab), d = (i, j) => Math.hypot(q[i][0] - q[j][0], 1.6 * (q[i][1] - q[j][1]), 1.6 * (q[i][2] - q[j][2]));
+        const used = [0, list.length - 1];
+        while (used.length < n) {
+          let bi = -1, bd = -1;
+          for (let i = 0; i < list.length; i++) if (!used.includes(i)) { const m = Math.min(...used.map((j) => d(i, j))); if (m > bd) { bd = m; bi = i; } }
           used.push(bi);
         }
-        return used.sort((a, b) => a - b).map((i) => list[i]);
+        return used.sort((x, y) => x - y).map((i) => list[i]);
       };
-      if (rm < 0.4 || N < 4) stops = evenL(sorted, 5); // the whole palette, dark to light
-      else if (rm < 0.7) { // one stretch of it: a closer, calmer harmony
-        const m = Math.max(3, Math.ceil(N * (0.45 + rng() * 0.2))), s0 = Math.floor(rng() * (N - m + 1));
+      if (rm < 0.6 || N < 4) stops = distinct(sorted, 6); // the whole palette, dark to light
+      else if (rm < 0.88) { // one stretch of it: a closer, calmer harmony
+        const m = Math.max(3, Math.ceil(N * (0.6 + rng() * 0.25))), s0 = Math.floor(rng() * (N - m + 1));
         const sl = sorted.slice(s0, s0 + m); // anchored to the theme's end, so the ground still leads
         if (st.theme === "light") { if (s0 + m < N) sl.push(sorted[N - 1]); } else if (s0 > 0) sl.unshift(sorted[0]);
-        stops = evenL(sl, 5);
-      } else { // tonal: one ink from deep to pale, its hue drifting a little (navy to periwinkle)
+        stops = distinct(sl, 5);
+      } else { // tonal, now and then: one ink from deep to pale, its hue drifting a little (navy to periwinkle)
         const il = inks.map(rgbToOklab), best = il.reduce((m, q) => (chroma(q) > chroma(m) ? q : m));
         const q = rng() < 0.6 ? best : il[Math.floor(rng() * il.length)], h0 = Math.atan2(q[2], q[1]), C = Math.max(0.02, chroma(q));
         const L0 = Math.min(rgbToOklab(sorted[0])[0], 0.3), L1 = Math.max(rgbToOklab(sorted[N - 1])[0], 0.82), hs = (rng() - 0.5) * 0.6;
@@ -752,7 +754,7 @@ function renderMaterial(canvas, st, view) {
       const tone = (i) => {
         const m = ((i % period) + period) % period; let t = (m < nb ? m : period - m) / (nb - 1);
         if (inv) t = 1 - t;
-        return light ? 1 - Math.pow(1 - t, 1.6) : Math.pow(t, 1.6);
+        return light ? 1 - Math.pow(1 - t, 1.3) : Math.pow(t, 1.3);
       };
       const sd = S * (1 + sdR * 1.6), sh = (st.theme === "light" ? 0.04 : 0.065) * knob(st, "oleaje", "shadow", 0, 1, 2.5), c = [0, 0, 0], n = [0, 0, 0], e = 0.5;
       pixels(ctx, canvas, { k, ox, oy }, (X, Y, out) => {
