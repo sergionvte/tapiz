@@ -789,8 +789,9 @@ function renderMaterial(canvas, st, view) {
       const id = st.shape, gv = id === "groovy", r = rng;
       const OR = [-TAU / 4, TAU / 4, TAU / 2, 0, -3 * TAU / 8, -TAU / 8, 3 * TAU / 8, TAU / 8];
       const ori = choice(st, id, "orient"), oriAuto = Math.floor(r() * 8), jit = (r() - 0.5) * 0.3;
-      const ang = ori ? OR[ori - 1] : OR[oriAuto] + (gv ? 0 : jit);
-      const nShapes = gv ? 4 : 3, shp = choice(st, id, "shape") || 1 + Math.floor(r() * nShapes);
+      // Pistas on auto is always the reference composition, turned only by Orientación (default: bodies run right).
+      const shp = gv ? choice(st, id, "shape") || 1 + Math.floor(r() * 4) : 1 + choice(st, id, "shape"); // Pistas: 0 is the original
+      const ang = ori ? OR[ori - 1] : !gv && shp === 1 ? 0 : OR[oriAuto] + (gv ? 0 : jit);
       const ca = Math.abs(Math.cos(ang)), sa = Math.abs(Math.sin(ang));
       const hw = (W * ca + H * sa) / 2, hh = (W * sa + H * ca) / 2, far = Math.hypot(W, H) * 1.5; // the screen's half extents, turned
       const light = st.theme === "light", L0 = rgbToOklab(cols[0])[0];
@@ -804,30 +805,48 @@ function renderMaterial(canvas, st, view) {
       };
       ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(ang); ctx.lineCap = "round"; ctx.lineJoin = "round";
       if (!gv) {
-        // Colour: tonal (ground to one ink, gently) or through the palette, outer rings nearest the ground.
-        const tonal = r() < 0.55, ink = byContrast[Math.floor(r() * Math.min(3, byContrast.length))];
-        const lut = makeLabLut(tonal ? [cols[0], mix(cols[0], ink, 0.3 + r() * 0.35)] : [cols[0], ...pickN(Math.min(4, byContrast.length)).reverse()]);
+        // Colour: through the palette (outer rings nearest the ground, the core the strongest ink),
+        // or now and then tonal, ground to one ink, like a monochrome paper cut.
+        const tonal = r() < 0.3, ink = byContrast[Math.floor(r() * Math.min(3, byContrast.length))];
+        const lut = makeLabLut(tonal ? [cols[0], mix(cols[0], ink, 0.3 + r() * 0.35)] : [cols[0], ...pickN(Math.min(5, byContrast.length)).reverse()]);
         const ramp = (t) => { const o = [0, 0, 0], c = [0, 0, 0]; lut(t, o); oklabInto(o[0], o[1], o[2], c); return c; };
-        const sh = (light ? 0.2 : 0.5) * knob(st, id, "shadow", 0, 1, 2), kR = knob(st, id, "rings", 0.5, 1, 2);
-        const groups = []; // [x, y, R, dir]: cap centre, outer radius, which way the body runs
+        const sh = (light ? 0.22 : 0.55) * knob(st, id, "shadow", 0, 1, 2), kR = knob(st, id, "rings", 0.5, 1, 2);
+        const groups = []; // {x, y, core, K, bw, a}: cap centre, core radius, rings, ring width, body direction
         if (shp === 1) {
-          groups.push([-hw * (0.15 + r() * 0.25), -hh * (0.2 + r() * 0.2), hh * (0.45 + r() * 0.2), 1]);
-          groups.push([hw * (0.05 + r() * 0.25), hh * (0.15 + r() * 0.2), hh * (0.5 + r() * 0.25), -1]);
-        } else if (shp === 2) groups.push([-hw * (0.1 + r() * 0.4), (r() - 0.5) * hh * 0.4, hh * (0.6 + r() * 0.35), 1]);
-        else {
-          const n = 3 + Math.floor(r() * 3), R = hh * 2 / n * 0.62, x0 = -hw * (0.55 + r() * 0.2), step = hw * (0.2 + r() * 0.2) / n;
-          for (let q = 0; q < n; q++) groups.push([x0 + q * step + (r() - 0.5) * step * 0.6, -hh + (q + 0.5) * hh * 2 / n, R, 1]);
-        }
-        for (const [gx, gy, R, dir] of groups) {
-          const K = Math.max(2, Math.round(kR * (shp === 3 ? 2 + r() * 3 : 4 + r() * 6))), core = 0.6 + r() * 3.5, bw = R / (K + core);
-          const pts = [[gx, gy], [gx + dir * far, gy]];
-          ctx.shadowColor = `rgba(0,0,0,${sh})`; ctx.shadowBlur = Math.max(1, bw * 0.9 * k);
-          for (let i = K; i >= 0; i--) {
-            // Shadows fall in screen space (down and a little right), whichever way the shape turns.
-            ctx.shadowOffsetX = bw * 0.12 * k; ctx.shadowOffsetY = bw * 0.3 * k;
-            stroke(pts, 2 * (core * bw + i * bw), ramp((K - i + 1) / (K + 1)));
+          // The reference: a 740×493 picture scaled to cover the screen. A long run of thin rings
+          // round a slim core heading up-right, overlapped by a broad capsule heading down-right.
+          const sc = Math.max(2 * hw / 740, 2 * hh / 493);
+          const ring = (n) => Math.max(2, Math.round(n * kR));
+          const K1 = ring(11), K2 = ring(6);
+          groups.push({ x: -262 * sc, y: -41.5 * sc, core: 11 * sc, K: K1, bw: 24 * 11 / K1 * sc, a: -TAU / 8 });
+          groups.push({ x: 155 * sc, y: 83.5 * sc, core: 132 * sc, K: K2, bw: 23 * 6 / K2 * sc, a: TAU / 8 });
+        } else {
+          const list = shp === 2 ? [[-hw * (0.1 + r() * 0.4), (r() - 0.5) * hh * 0.4, hh * (0.6 + r() * 0.35)]] : [];
+          if (shp === 3) {
+            const n = 3 + Math.floor(r() * 3), R = hh * 2 / n * 0.62, x0 = -hw * (0.55 + r() * 0.2), step = hw * (0.2 + r() * 0.2) / n;
+            for (let q = 0; q < n; q++) list.push([x0 + q * step + (r() - 0.5) * step * 0.6, -hh + (q + 0.5) * hh * 2 / n, R]);
+          }
+          for (const [x, y, R] of list) {
+            const K = Math.max(2, Math.round(kR * (shp === 3 ? 2 + r() * 3 : 4 + r() * 6))), core = 0.6 + r() * 3.5, bw = R / (K + core);
+            groups.push({ x, y, core: core * bw, K, bw, a: 0 });
           }
         }
+        // Light from the top right, in screen space whichever way the design turns: shadows fall down
+        // and left, and every layer keeps a hairline of light on its upper edge.
+        const toLocal = (vx, vy) => [vx * Math.cos(ang) + vy * Math.sin(ang), -vx * Math.sin(ang) + vy * Math.cos(ang)];
+        const [rx, ry] = toLocal(0.9 / k, -0.9 / k);
+        for (const g of groups) {
+          const pts = [[g.x, g.y], [g.x + Math.cos(g.a) * far, g.y + Math.sin(g.a) * far]];
+          for (let i = g.K; i >= 0; i--) {
+            const c = ramp((g.K - i + 1) / (g.K + 1)), w = 2 * (g.core + i * g.bw);
+            ctx.shadowColor = "transparent";
+            ctx.save(); ctx.translate(rx, ry); stroke(pts, w, mix(c, light ? [255, 255, 255] : [255, 255, 255], light ? 0.5 : 0.14)); ctx.restore();
+            ctx.shadowColor = `rgba(0,0,0,${sh})`; ctx.shadowBlur = Math.max(1, g.bw * 1.1 * k);
+            ctx.shadowOffsetX = -g.bw * 0.18 * k; ctx.shadowOffsetY = g.bw * 0.32 * k;
+            stroke(pts, w, c);
+          }
+        }
+        ctx.shadowColor = "transparent";
       } else {
         const K = Math.max(2, Math.round(knob(st, id, "bands", 0.5, 1, 1.8) * (4 + Math.floor(r() * 3))));
         const gapF = (0.22 + r() * 0.14) * knob(st, id, "gap", 0.2, 1, 2), curv = knob(st, id, "curve", 0.2, 1, 1.8);

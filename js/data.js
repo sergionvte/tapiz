@@ -145,7 +145,7 @@ const DEFAULT_CUSTOM = ["#1b1f3b", "#53489a", "#e85d75", "#f6a96c", "#f8e1b8", "
 // whose middle (50) is the design's own look; renderers read them with knob() (render.js).
 const ORIENT_PARAM = ["orient", "Orientación", "Orientation", [["Automática", "Auto"], ["Arriba", "Up"], ["Abajo", "Down"], ["Izquierda", "Left"], ["Derecha", "Right"], ["Arriba izquierda", "Up left"], ["Arriba derecha", "Up right"], ["Abajo izquierda", "Down left"], ["Abajo derecha", "Down right"]]];
 const DESIGN_PARAMS = {
-  pistas: [["shape", "Forma", "Shape", [["Automática", "Auto"], ["Encontradas", "Facing"], ["Una", "Single"], ["Escalonadas", "Staggered"]]], ORIENT_PARAM,
+  pistas: [["shape", "Forma", "Shape", [["Original", "Original"], ["Una", "Single"], ["Escalonadas", "Staggered"]]], ORIENT_PARAM,
     ["rings", "Anillos", "Rings"], ["shadow", "Sombra", "Shadow"]],
   groovy: [["shape", "Forma", "Shape", [["Automática", "Auto"], ["Encontradas", "Facing"], ["Una", "Single"], ["Arcoíris", "Rainbow"], ["Ola", "Wave"]]], ORIENT_PARAM,
     ["bands", "Bandas", "Bands"], ["gap", "Separación", "Gap"], ["curve", "Curvatura", "Curvature"], ["wear", "Desgaste", "Wear"]],
