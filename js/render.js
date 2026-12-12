@@ -716,25 +716,31 @@ function renderMaterial(canvas, st, view) {
       else if (shape === 3) radial = true; // arcs
       else if (shape === 4) { geo = 2; if (!ori) ang = OR[Math.floor(mulberry32(st.seed * 977)() * 8)]; } // semicircle
       else if (shape === 5) geo = 3; // circles
+      else if (shape === 6) { radial = false; geo = 4; } // even waves: straight bands with one regular sine
       if (ori) ang = OR[ori - 1];
       const nb = Math.max(3, Math.round(knob(st, "oleaje", "layers", 0.5, 1, 2) * nb0)), period = 2 * nb - 2;
       const dx = Math.cos(ang), dy = Math.sin(ang), M = Math.max(W, H);
       const span = Math.abs(W * dx) + Math.abs(H * dy);
       const ax = geo === 2 ? W / 2 * (1 + Math.round(dx)) : W / 2, ay = geo === 2 ? H / 2 * (1 + Math.round(dy)) : H / 2;
       const maxR = Math.max(Math.hypot(ax, ay), Math.hypot(W - ax, ay), Math.hypot(ax, H - ay), Math.hypot(W - ax, H - ay));
-      const bw = (geo >= 2 ? maxR : span) / (mirror ? period : nb);
+      const bw = ((geo === 2 || geo === 3) ? maxR : span) / (mirror ? period : nb);
       const D = span * (0.75 + dR * 0.7);
       const ccx = W / 2 - dx * D, ccy = H / 2 - dy * D;
       const L = M * (0.7 + lR * 1.1), A1 = Math.min(bw * (0.5 + aR * 1.7), L * 0.3) * knob(st, "oleaje", "wave", 0.1, 1, 1.2); // slope at most ~1.9: no folds
       const mr = Math.max(1, Math.round(TAU * D / L));
+      const eL = bw * (4 + lR * 4), eA = bw * (0.45 + aR * 0.4) * knob(st, "oleaje", "wave", 0.1, 1, 1.6); // even waves: slope stays gentle
       const wave = (th, a, s) => form === 0 ? Math.sin(th) : form === 1 ? Math.sin(th + sk * Math.sin(th))
         : form === 2 ? 0.8 * Math.sin(th) + 0.3 * Math.sin(2 * th + p2) : 1.5 * fo(a / L * 1.6, s / span * 0.3);
       // Layer rhythm: a gentle warp of the band index makes some layers broad and others thin.
       const nW = nb * (0.7 + nWR * 0.9);
       const field = (X, Y) => {
         let s, a, th, f;
-        if (geo >= 2) f = Math.hypot(X - ax, Y - ay) / bw; // rings out from the anchor
+        if ((geo === 2 || geo === 3)) f = Math.hypot(X - ax, Y - ay) / bw; // rings out from the anchor
         else if (geo === 1) f = ((X - W / 2) * dx + (Y - H / 2) * dy) / bw + (mirror ? period / 2 : nb / 2);
+        else if (geo === 4) {
+          const x = X - W / 2, y = Y - H / 2;
+          return (x * dx + y * dy + eA * Math.sin((y * dx - x * dy) / eL * TAU + p1)) / bw + (mirror ? period / 2 : nb / 2);
+        }
         else if (radial) {
           const x = X - ccx, y = Y - ccy, r = Math.hypot(x, y), t = Math.atan2(y, x);
           s = r - D; a = t * D; th = mr * t + p1 + drift * s / span * TAU;
@@ -745,12 +751,12 @@ function renderMaterial(canvas, st, view) {
           s += A1 * (1 + mA * Math.sin(s / span * Math.PI + p2)) * wave(th, a, s);
         }
         if (!geo) f = s / bw + (mirror ? period / 2 : nb / 2);
-        return f + (geo >= 2 ? 0.4 : 1) * aw * Math.sin(TAU * f / nW + pw) * nW / TAU; // rings: gentler, so the centre stays round
+        return f + ((geo === 2 || geo === 3) ? 0.4 : 1) * aw * Math.sin(TAU * f / nW + pw) * nW / TAU; // rings: gentler, so the centre stays round
       };
       // The theme sets which end of the ramp fills most of the screen: dark grounds keep most layers
       // dark and save the light ones for a few accents (rings put them at the centre), light grounds
       // the other way round. The steps stay monotonic, so the lighter layer is still the one on top.
-      const light = st.theme === "light", inv = mirror ? light : geo >= 2 && !light; // edges of the screen take the ground's end
+      const light = st.theme === "light", inv = mirror ? light : (geo === 2 || geo === 3) && !light; // edges of the screen take the ground's end
       const tone = (i) => {
         const m = ((i % period) + period) % period; let t = (m < nb ? m : period - m) / (nb - 1);
         if (inv) t = 1 - t;
