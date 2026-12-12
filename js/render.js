@@ -678,51 +678,48 @@ function renderMaterial(canvas, st, view) {
       }
       const ramp = makeLabLut(stops);
       // Every seed draws the same raw choices in the same order, so "auto" keeps its old look;
-      // a chosen shape (Forma) then overrides some of them from its own seeded stream.
-      let mirror = rng() < 0.25; // the screen spans the ramp there and back (dark-light-dark)
+      // a chosen Forma or Orientación then overrides only the geometry.
+      const mirror = rng() < 0.25; // the screen spans the ramp there and back (dark-light-dark)
       const nbR = rng();
-      let nb0 = mirror ? 4 + Math.floor(nbR * 3) : 5 + Math.floor(nbR * 8);
+      const nb0 = mirror ? 4 + Math.floor(nbR * 3) : 5 + Math.floor(nbR * 8);
       let ang = rng() < 0.7 ? (Math.floor(rng() * 4) + 0.5) * TAU / 4 + (rng() - 0.5) * 0.5 : rng() * TAU; // mostly diagonal
       let radial = rng() < 0.3; const dR = rng(); // arcs around a centre beyond the screen
-      let form = Math.floor(rng() * 4); // sine, cresting, double, organic (+ ridge, dune for shapes)
+      const form = Math.floor(rng() * 4); // sine, cresting, double, organic
       const lR = rng(), aR = rng();
-      let p1 = rng() * TAU, p2 = rng() * TAU, mA = rng() * 0.3, drift = rng() * 0.14, sk = 0.5 + rng() * 0.4;
-      let fo = form === 3 ? makeFbm(rng, 2) : null;
+      const p1 = rng() * TAU, p2 = rng() * TAU, mA = rng() * 0.3, drift = rng() * 0.14, sk = 0.5 + rng() * 0.4;
+      const fo = form === 3 ? makeFbm(rng, 2) : null;
       const aw = rng() * 0.55, nWR = rng(), pw = rng() * TAU, sdR = rng();
-      let lF = 1, aF = 1, dF = 1, ctr = null, mrO = 0;
-      const shape = choice(st, "oleaje", "shape");
-      if (shape) {
-        const r = mulberry32(st.seed * 977 + shape * 7919), u = (a, b) => a + (b - a) * r();
-        const diag = () => (Math.floor(r() * 4) + 0.5) * TAU / 4 + (r() - 0.5) * 0.5;
-        const flat = (tilt) => TAU / 4 + (r() - 0.5) * tilt; // bands stacked top to bottom
-        radial = false; mirror = false;
-        if (shape === 1) { ang = diag(); form = Math.floor(r() * 3); } // waves
-        else if (shape === 2) { ang = (r() < 0.5 ? 1 : -1) * flat(0.4); form = 5; sk = u(0.75, 0.95); lF = u(1, 1.5); aF = u(0.9, 1.3); drift = u(0.04, 0.14); mirror = r() < 0.3; } // dunes
-        else if (shape === 3) { ang = flat(0.2); form = 4; lF = u(0.55, 0.95); aF = u(1, 1.4); drift = u(0.25, 0.5); fo = makeFbm(r, 3); } // mountains
-        else if (shape === 4) { ang = flat(0.3); form = 3; lF = u(1.1, 1.7); aF = u(0.8, 1.15); drift = u(0.2, 0.4); fo = makeFbm(r, 2); } // hills
-        else if (shape === 5) { ang = diag(); radial = true; form = 0; dF = u(0.45, 0.9); aF = u(0.15, 0.4); mirror = r() < 0.3; } // arcs
-        else if (shape === 6) { radial = true; form = r() < 0.5 ? 0 : 2; aF = u(0.2, 0.5); mrO = 3 + Math.floor(r() * 5); ctr = [u(0.15, 0.85), u(0.15, 0.85)]; mirror = r() < 0.5; } // ripples
-        else if (shape === 7) { ang = diag(); mirror = true; form = r() < 0.5 ? 2 : 3; aF = u(1.2, 1.6); lF = u(0.8, 1.2); fo = makeFbm(r, 2); } // ribbons
-        nb0 = mirror ? 4 + Math.floor(r() * 3) : 5 + Math.floor(r() * 8);
-      }
+      // Forma and Orientación (DESIGN_PARAMS) pin the geometry; the seed still picks the palette
+      // stretch, the number and rhythm of the layers and the wave. geo: 1 straight, 2 rings from an
+      // edge or corner (semicircle / quarter circle), 3 rings from the centre.
+      const shape = choice(st, "oleaje", "shape"), ori = choice(st, "oleaje", "orient");
+      const OR = [-TAU / 4, TAU / 4, TAU / 2, 0, -3 * TAU / 8, -TAU / 8, 3 * TAU / 8, TAU / 8]; // up, down, left, right, up-left, up-right, down-left, down-right
+      let geo = 0;
+      if (shape === 1) radial = false; // waves
+      else if (shape === 2) { radial = false; geo = 1; } // straight
+      else if (shape === 3) radial = true; // arcs
+      else if (shape === 4) { geo = 2; if (!ori) ang = OR[Math.floor(mulberry32(st.seed * 977)() * 8)]; } // semicircle
+      else if (shape === 5) geo = 3; // circles
+      if (ori) ang = OR[ori - 1];
       const nb = Math.max(3, Math.round(knob(st, "oleaje", "layers", 0.5, 1, 2) * nb0)), period = 2 * nb - 2;
       const dx = Math.cos(ang), dy = Math.sin(ang), M = Math.max(W, H);
-      const span = ctr ? Math.hypot(W, H) * 0.8 : Math.abs(W * dx) + Math.abs(H * dy);
-      const bw = span / (mirror ? period : nb);
-      const D = ctr ? M * 0.3 : span * (0.75 + dR * 0.7) * dF;
-      const ccx = ctr ? W * ctr[0] : W / 2 - dx * D, ccy = ctr ? H * ctr[1] : H / 2 - dy * D;
-      const L = M * (0.7 + lR * 1.1) * lF, A1 = Math.min(bw * (0.5 + aR * 1.7) * aF, L * 0.3) * knob(st, "oleaje", "wave", 0.1, 1, 1.2); // slope at most ~1.9: no folds
-      const mr = mrO || Math.max(1, Math.round(TAU * D / L));
-      const ridge = (x) => 1 - 2 * Math.abs(Math.sin(x / 2)); // sharp crests, round troughs
+      const span = Math.abs(W * dx) + Math.abs(H * dy);
+      const ax = geo === 2 ? W / 2 * (1 + Math.round(dx)) : W / 2, ay = geo === 2 ? H / 2 * (1 + Math.round(dy)) : H / 2;
+      const maxR = Math.max(Math.hypot(ax, ay), Math.hypot(W - ax, ay), Math.hypot(ax, H - ay), Math.hypot(W - ax, H - ay));
+      const bw = (geo >= 2 ? maxR : span) / (mirror ? period : nb);
+      const D = span * (0.75 + dR * 0.7);
+      const ccx = W / 2 - dx * D, ccy = H / 2 - dy * D;
+      const L = M * (0.7 + lR * 1.1), A1 = Math.min(bw * (0.5 + aR * 1.7), L * 0.3) * knob(st, "oleaje", "wave", 0.1, 1, 1.2); // slope at most ~1.9: no folds
+      const mr = Math.max(1, Math.round(TAU * D / L));
       const wave = (th, a, s) => form === 0 ? Math.sin(th) : form === 1 ? Math.sin(th + sk * Math.sin(th))
-        : form === 2 ? 0.8 * Math.sin(th) + 0.3 * Math.sin(2 * th + p2) : form === 3 ? 1.5 * fo(a / L * 1.6, s / span * 0.3)
-        : form === 4 ? 0.75 * ridge(th) + 0.25 * ridge(2.3 * th + p2) + 0.25 * fo(a / L * 1.5, s / span * 0.8)
-        : 0.85 * Math.sin(th + sk * Math.sin(th)) + 0.25 * Math.sin(0.5 * th + p2);
+        : form === 2 ? 0.8 * Math.sin(th) + 0.3 * Math.sin(2 * th + p2) : 1.5 * fo(a / L * 1.6, s / span * 0.3);
       // Layer rhythm: a gentle warp of the band index makes some layers broad and others thin.
       const nW = nb * (0.7 + nWR * 0.9);
       const field = (X, Y) => {
-        let s, a, th;
-        if (radial) {
+        let s, a, th, f;
+        if (geo >= 2) f = Math.hypot(X - ax, Y - ay) / bw; // rings out from the anchor
+        else if (geo === 1) f = ((X - W / 2) * dx + (Y - H / 2) * dy) / bw + (mirror ? period / 2 : nb / 2);
+        else if (radial) {
           const x = X - ccx, y = Y - ccy, r = Math.hypot(x, y), t = Math.atan2(y, x);
           s = r - D; a = t * D; th = mr * t + p1 + drift * s / span * TAU;
           s += A1 * Math.min(1, r / D) * (1 + mA * Math.sin(s / span * Math.PI + p2)) * wave(th, a, s);
@@ -731,8 +728,8 @@ function renderMaterial(canvas, st, view) {
           s = x * dx + y * dy; a = y * dx - x * dy; th = a / L * TAU + p1 + drift * s / span * TAU;
           s += A1 * (1 + mA * Math.sin(s / span * Math.PI + p2)) * wave(th, a, s);
         }
-        const f = s / bw + (mirror ? period / 2 : nb / 2);
-        return f + aw * Math.sin(TAU * f / nW + pw) * nW / TAU;
+        if (!geo) f = s / bw + (mirror ? period / 2 : nb / 2);
+        return f + (geo >= 2 ? 0.4 : 1) * aw * Math.sin(TAU * f / nW + pw) * nW / TAU; // rings: gentler, so the centre stays round
       };
       const tone = (i) => { const m = ((i % period) + period) % period; return (m < nb ? m : period - m) / (nb - 1); };
       const sd = S * (1 + sdR * 1.6), sh = (st.theme === "light" ? 0.04 : 0.065) * knob(st, "oleaje", "shadow", 0, 1, 2.5), c = [0, 0, 0], n = [0, 0, 0], e = 0.5;
