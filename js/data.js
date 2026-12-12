@@ -44,7 +44,7 @@ const SWATCHES = [
 const SHAPES = [
   ["bauhaus", "Bauhaus"], ["pastillas", "Pastillas"], ["bloques", "Bloques"], ["truchet", "Truchet"],
   ["dianas", "Dianas"], ["tejido", "Tejido"], ["colcha", "Colcha"], ["abanicos", "Abanicos"],
-  ["petalos", "Pétalos"], ["azulejo", "Azulejo"], ["eclipses", "Eclipses"], ["oleaje", "Oleaje"], ["cubos", "Cubos"], ["trama", "Trama"],
+  ["petalos", "Pétalos"], ["azulejo", "Azulejo"], ["eclipses", "Eclipses"], ["oleaje", "Oleaje"], ["pistas", "Pistas"], ["groovy", "Groovy"], ["cubos", "Cubos"], ["trama", "Trama"],
 ];
 // [id, name, dark colours, light colours]. Index 0 is the ground, then the inks. The light
 // version is designed by hand for each palette: same length, roles and order as the dark one, so a
@@ -143,9 +143,14 @@ const DEFAULT_CUSTOM = ["#1b1f3b", "#53489a", "#e85d75", "#f6a96c", "#f8e1b8", "
 // Values measured from the original wallpaper (1080 px wide): cell 20.12, hole radius 3.9.
 // Per-design settings shown in Ajustes: [key, Spanish label, English label]. Each is a 0–100 slider
 // whose middle (50) is the design's own look; renderers read them with knob() (render.js).
+const ORIENT_PARAM = ["orient", "Orientación", "Orientation", [["Automática", "Auto"], ["Arriba", "Up"], ["Abajo", "Down"], ["Izquierda", "Left"], ["Derecha", "Right"], ["Arriba izquierda", "Up left"], ["Arriba derecha", "Up right"], ["Abajo izquierda", "Down left"], ["Abajo derecha", "Down right"]]];
 const DESIGN_PARAMS = {
+  pistas: [["shape", "Forma", "Shape", [["Automática", "Auto"], ["Encontradas", "Facing"], ["Una", "Single"], ["Escalonadas", "Staggered"]]], ORIENT_PARAM,
+    ["rings", "Anillos", "Rings"], ["shadow", "Sombra", "Shadow"]],
+  groovy: [["shape", "Forma", "Shape", [["Automática", "Auto"], ["Encontradas", "Facing"], ["Una", "Single"], ["Arcoíris", "Rainbow"], ["Ola", "Wave"]]], ORIENT_PARAM,
+    ["bands", "Bandas", "Bands"], ["gap", "Separación", "Gap"], ["curve", "Curvatura", "Curvature"], ["wear", "Desgaste", "Wear"]],
   oleaje: [["shape", "Forma", "Shape", [["Automática", "Auto"], ["Ondas", "Waves"], ["Rectas", "Straight"], ["Arcos", "Arcs"], ["Semicírculo", "Semicircle"], ["Círculos", "Circles"], ["Ondulada", "Even waves"]]],
-    ["orient", "Orientación", "Orientation", [["Automática", "Auto"], ["Arriba", "Up"], ["Abajo", "Down"], ["Izquierda", "Left"], ["Derecha", "Right"], ["Arriba izquierda", "Up left"], ["Arriba derecha", "Up right"], ["Abajo izquierda", "Down left"], ["Abajo derecha", "Down right"]]],
+    ORIENT_PARAM,
     ["layers", "Capas", "Layers"], ["wave", "Ondulación", "Waviness"], ["shadow", "Sombra", "Shadow"]],
   liquido: [["contrast", "Contraste de las vetas", "Vein contrast"]],
   papel: [["wave", "Ondulación", "Waviness"], ["shadow", "Sombra", "Shadow"]],

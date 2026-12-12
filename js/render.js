@@ -781,6 +781,95 @@ function renderMaterial(canvas, st, view) {
       });
       break;
     }
+    case "pistas":
+    case "groovy": {
+      // Nested round-capped strokes of one centre line, drawn from the widest in: Pistas stacks them
+      // as paper capsules casting soft shadows; Groovy alternates inks with thin ground gaps, retro.
+      // Forma picks the arrangement, Orientación turns it; the seed varies sizes, rings and colours.
+      const id = st.shape, gv = id === "groovy", r = rng;
+      const OR = [-TAU / 4, TAU / 4, TAU / 2, 0, -3 * TAU / 8, -TAU / 8, 3 * TAU / 8, TAU / 8];
+      const ori = choice(st, id, "orient"), oriAuto = Math.floor(r() * 8), jit = (r() - 0.5) * 0.3;
+      const ang = ori ? OR[ori - 1] : OR[oriAuto] + (gv ? 0 : jit);
+      const nShapes = gv ? 4 : 3, shp = choice(st, id, "shape") || 1 + Math.floor(r() * nShapes);
+      const ca = Math.abs(Math.cos(ang)), sa = Math.abs(Math.sin(ang));
+      const hw = (W * ca + H * sa) / 2, hh = (W * sa + H * ca) / 2, far = Math.hypot(W, H) * 1.5; // the screen's half extents, turned
+      const light = st.theme === "light", L0 = rgbToOklab(cols[0])[0];
+      const byContrast = inks.slice().sort((a, b) => Math.abs(rgbToOklab(b)[0] - L0) - Math.abs(rgbToOklab(a)[0] - L0));
+      const pickN = (n) => Array.from({ length: n }, (_, i) => byContrast[Math.round(i * (byContrast.length - 1) / Math.max(1, n - 1)) % byContrast.length]);
+      const stroke = (pts, w, c) => {
+        ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+        if (pts.length === 4) ctx.bezierCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1], pts[3][0], pts[3][1]);
+        else ctx.lineTo(pts[1][0], pts[1][1]);
+        ctx.lineWidth = w; ctx.strokeStyle = css(c); ctx.stroke();
+      };
+      ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(ang); ctx.lineCap = "round"; ctx.lineJoin = "round";
+      if (!gv) {
+        // Colour: tonal (ground to one ink, gently) or through the palette, outer rings nearest the ground.
+        const tonal = r() < 0.55, ink = byContrast[Math.floor(r() * Math.min(3, byContrast.length))];
+        const lut = makeLabLut(tonal ? [cols[0], mix(cols[0], ink, 0.3 + r() * 0.35)] : [cols[0], ...pickN(Math.min(4, byContrast.length)).reverse()]);
+        const ramp = (t) => { const o = [0, 0, 0], c = [0, 0, 0]; lut(t, o); oklabInto(o[0], o[1], o[2], c); return c; };
+        const sh = (light ? 0.2 : 0.5) * knob(st, id, "shadow", 0, 1, 2), kR = knob(st, id, "rings", 0.5, 1, 2);
+        const groups = []; // [x, y, R, dir]: cap centre, outer radius, which way the body runs
+        if (shp === 1) {
+          groups.push([-hw * (0.15 + r() * 0.25), -hh * (0.2 + r() * 0.2), hh * (0.45 + r() * 0.2), 1]);
+          groups.push([hw * (0.05 + r() * 0.25), hh * (0.15 + r() * 0.2), hh * (0.5 + r() * 0.25), -1]);
+        } else if (shp === 2) groups.push([-hw * (0.1 + r() * 0.4), (r() - 0.5) * hh * 0.4, hh * (0.6 + r() * 0.35), 1]);
+        else {
+          const n = 3 + Math.floor(r() * 3), R = hh * 2 / n * 0.62, x0 = -hw * (0.55 + r() * 0.2), step = hw * (0.2 + r() * 0.2) / n;
+          for (let q = 0; q < n; q++) groups.push([x0 + q * step + (r() - 0.5) * step * 0.6, -hh + (q + 0.5) * hh * 2 / n, R, 1]);
+        }
+        for (const [gx, gy, R, dir] of groups) {
+          const K = Math.max(2, Math.round(kR * (shp === 3 ? 2 + r() * 3 : 4 + r() * 6))), core = 0.6 + r() * 3.5, bw = R / (K + core);
+          const pts = [[gx, gy], [gx + dir * far, gy]];
+          ctx.shadowColor = `rgba(0,0,0,${sh})`; ctx.shadowBlur = Math.max(1, bw * 0.9 * k);
+          for (let i = K; i >= 0; i--) {
+            // Shadows fall in screen space (down and a little right), whichever way the shape turns.
+            ctx.shadowOffsetX = bw * 0.12 * k; ctx.shadowOffsetY = bw * 0.3 * k;
+            stroke(pts, 2 * (core * bw + i * bw), ramp((K - i + 1) / (K + 1)));
+          }
+        }
+      } else {
+        const K = Math.max(2, Math.round(knob(st, id, "bands", 0.5, 1, 1.8) * (4 + Math.floor(r() * 3))));
+        const gapF = (0.22 + r() * 0.14) * knob(st, id, "gap", 0.2, 1, 2), curv = knob(st, id, "curve", 0.2, 1, 1.8);
+        const bandCols = pickN(K), j = () => (r() - 0.5);
+        const paths = []; // [points, outer radius]
+        if (shp === 1 || shp === 2) {
+          // A hook: in from the left edge heading right, bending down to a round end near the middle.
+          const one = shp === 2, R = hh * (one ? 0.6 + r() * 0.2 : 0.5 + r() * 0.12);
+          const P = one ? [hw * (0.1 + j() * 0.3), hh * (0.15 + j() * 0.2)] : [-R * (1.05 + r() * 0.15), hh * (0.2 + r() * 0.2)];
+          const E = [-hw - R * 1.2, -hh * (0.15 + r() * 0.35)];
+          const hook = [E, [E[0] + (P[0] - E[0]) * (0.55 + 0.35 * curv), E[1]], [P[0], P[1] - (P[1] - E[1]) * (0.3 + 0.5 * curv)], P];
+          paths.push([hook, R]);
+          if (!one) paths.push([hook.map(([x, y]) => [-x, -y]), R * (0.9 + r() * 0.25)]); // point-mirrored partner
+        } else if (shp === 3) { // rainbow arch rising from the edge
+          const R = hh * (0.75 + r() * 0.3), x0 = hw * j() * 0.6;
+          paths.push([[[x0, hh + R * 1.2], [x0, hh - R * (0.35 + r() * 0.5) * curv - hh * 0.3]], R]);
+        } else { // a wave across the screen, both ends beyond it
+          const R = hh * (0.4 + r() * 0.2), y0 = hh * j() * 0.5, b = hh * (0.5 + r() * 0.4) * curv;
+          paths.push([[[-hw - R * 1.5, y0 + b * 0.3], [-hw * 0.2, y0 - b], [hw * 0.2, y0 + b], [hw + R * 1.5, y0 - b * 0.3]], R]);
+        }
+        for (const [pts, R] of paths) {
+          const unit = R / (K + 0.6), gap = unit * Math.min(0.8, gapF);
+          for (let i = K; i >= 1; i--) {
+            stroke(pts, 2 * (unit * (i + 0.6)), bandCols[K - i]);
+            stroke(pts, 2 * (unit * (i + 0.6) - (unit - gap)), cols[0]);
+          }
+        }
+        // Worn print: tiny flecks of the ground scattered over the bands.
+        const wear = knob(st, id, "wear", 0, 0.5, 1.5);
+        if (wear > 0) {
+          ctx.restore(); ctx.save();
+          const wr = mulberry32(st.seed * 31 + 5), n = Math.round(W * H / (S * S) * 0.5 * wear), fs = S * 0.12;
+          ctx.fillStyle = css(cols[0]);
+          for (let q = 0; q < n; q++) {
+            const x = wr() * W, y = wr() * H, a = fs * (0.3 + wr() * wr() * 2.2);
+            ctx.globalAlpha = 0.5 + wr() * 0.5; ctx.beginPath(); ctx.ellipse(x, y, a, a * (0.3 + wr() * 0.5), wr() * TAU, 0, TAU); ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+      break;
+    }
     case "cubos": {
       // Isometric blocks: a calm tone-on-tone field of cubes (ground and its nearest tone), with
       // a few cubes picked out in three inks. Faces take inks by their rank in the dark palette,
