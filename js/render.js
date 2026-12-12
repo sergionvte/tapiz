@@ -791,7 +791,7 @@ function renderMaterial(canvas, st, view) {
       const ori = choice(st, id, "orient"), oriAuto = Math.floor(r() * 8), jit = (r() - 0.5) * 0.3;
       // Pistas on auto is always the reference composition, turned only by Orientación (default: bodies run right).
       const shp = gv ? choice(st, id, "shape") || 1 + Math.floor(r() * 4) : 1 + choice(st, id, "shape"); // Pistas: 0 is the original
-      const ang = ori ? OR[ori - 1] : !gv && shp === 1 ? 0 : OR[oriAuto] + (gv ? 0 : jit);
+      const ang = ori ? OR[ori - 1] : !gv && shp === 1 ? (H > W ? TAU / 4 : 0) : OR[oriAuto] + (gv ? 0 : jit); // portrait: the original turned to run down the screen
       const ca = Math.abs(Math.cos(ang)), sa = Math.abs(Math.sin(ang));
       const hw = (W * ca + H * sa) / 2, hh = (W * sa + H * ca) / 2, far = Math.hypot(W, H) * 1.5; // the screen's half extents, turned
       const light = st.theme === "light", L0 = rgbToOklab(cols[0])[0];
@@ -813,9 +813,10 @@ function renderMaterial(canvas, st, view) {
         const sh = (light ? 0.22 : 0.55) * knob(st, id, "shadow", 0, 1, 2), kR = knob(st, id, "rings", 0.5, 1, 2);
         const groups = []; // {x, y, core, K, bw, a}: cap centre, core radius, rings, ring width, body direction
         if (shp === 1) {
-          // The reference: a 740×493 picture scaled to cover the screen. A long run of thin rings
+          // The reference: a 740×493 picture scaled to the screen. A long run of thin rings
           // round a slim core heading up-right, overlapped by a broad capsule heading down-right.
-          const sc = Math.max(2 * hw / 740, 2 * hh / 493);
+          // Between cover and contain: very wide or tall screens crop less and still show both groups.
+          const cov = Math.max(2 * hw / 740, 2 * hh / 493), con = Math.min(2 * hw / 740, 2 * hh / 493), sc = Math.pow(cov, 0.6) * Math.pow(con, 0.4);
           const ring = (n) => Math.max(2, Math.round(n * kR));
           const K1 = ring(11), K2 = ring(6);
           groups.push({ x: -262 * sc, y: -41.5 * sc, core: 11 * sc, K: K1, bw: 24 * 11 / K1 * sc, a: -TAU / 8 });
