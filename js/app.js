@@ -49,7 +49,11 @@
     const dp = {};
     if (state.dp && typeof state.dp === "object") for (const [id, list] of Object.entries(DESIGN_PARAMS)) {
       const src = state.dp[id]; if (!src || typeof src !== "object") continue;
-      for (const [key] of list) { const v = +src[key]; if (Number.isFinite(v) && Math.round(v) !== 50) (dp[id] ||= {})[key] = Math.max(0, Math.min(100, Math.round(v))); }
+      for (const [key, , , opts] of list) {
+        const v = Math.round(+src[key]);
+        if (opts) { if (v > 0 && v < opts.length) (dp[id] ||= {})[key] = v; }
+        else if (Number.isFinite(v) && v !== 50) (dp[id] ||= {})[key] = Math.max(0, Math.min(100, v));
+      }
     }
     state.dp = dp;
     state.menuPx = Math.max(0, Math.min(400, Math.round(+state.menuPx || 0)));
@@ -509,7 +513,20 @@
     box.hidden = !list.length || state.tab !== "adjust";
     if (dpFor !== id + (EN ? ":en" : "")) {
       dpFor = id + (EN ? ":en" : "");
-      box.replaceChildren(...list.map(([key, es, en]) => {
+      box.replaceChildren(...list.map(([key, es, en, opts]) => {
+        if (opts) { // a choice: 0 (automatic, the seed decides) is stored as absent
+          const row = document.createElement("div"), lab = document.createElement("label"), sel = document.createElement("select");
+          row.className = "row"; sel.id = "dp-" + key; sel.dataset.key = key; lab.htmlFor = sel.id; lab.textContent = EN ? en : es;
+          opts.forEach(([oes, oen], i) => sel.add(new Option(EN ? oen : oes, i)));
+          sel.addEventListener("change", () => {
+            checkpoint();
+            const v = +sel.value, cur = (state.dp[id] ||= {});
+            if (v) cur[key] = v; else delete cur[key];
+            if (!Object.keys(cur).length) delete state.dp[id];
+            $("dpReset").hidden = !state.dp[id]; draw();
+          });
+          row.append(lab, sel); return row;
+        }
         const wrap = document.createElement("div"), lab = document.createElement("label"), out = document.createElement("output"), inp = document.createElement("input");
         wrap.className = "slider"; inp.type = "range"; inp.min = 0; inp.max = 100; inp.step = 1; inp.id = "dp-" + key; inp.dataset.key = key;
         lab.htmlFor = inp.id; lab.textContent = EN ? en : es; out.htmlFor = inp.id; out.id = inp.id + "Out";
@@ -527,6 +544,7 @@
       reset.addEventListener("click", () => { checkpoint(); delete state.dp[id]; syncInputs(); draw(); });
       const row = document.createElement("div"); row.className = "btns"; row.append(reset); box.append(row);
     }
+    box.querySelectorAll("select").forEach((sel) => { sel.value = vals[sel.dataset.key] || 0; });
     box.querySelectorAll("input[type=range]").forEach((inp) => { const v = vals[inp.dataset.key] ?? 50; inp.value = v; $(inp.id + "Out").textContent = dpLabel(v); paintRange(inp); });
     const rb = $("dpReset"); if (rb) rb.hidden = !state.dp[id];
   }

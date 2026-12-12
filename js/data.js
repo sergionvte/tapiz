@@ -144,7 +144,8 @@ const DEFAULT_CUSTOM = ["#1b1f3b", "#53489a", "#e85d75", "#f6a96c", "#f8e1b8", "
 // Per-design settings shown in Ajustes: [key, Spanish label, English label]. Each is a 0–100 slider
 // whose middle (50) is the design's own look; renderers read them with knob() (render.js).
 const DESIGN_PARAMS = {
-  oleaje: [["layers", "Capas", "Layers"], ["wave", "Ondulación", "Waviness"], ["shadow", "Sombra", "Shadow"]],
+  oleaje: [["shape", "Forma", "Shape", [["Automática", "Auto"], ["Olas", "Waves"], ["Dunas", "Dunes"], ["Montañas", "Mountains"], ["Colinas", "Hills"], ["Arcos", "Arcs"], ["Ondas", "Ripples"], ["Cintas", "Ribbons"]]],
+    ["layers", "Capas", "Layers"], ["wave", "Ondulación", "Waviness"], ["shadow", "Sombra", "Shadow"]],
   liquido: [["contrast", "Contraste de las vetas", "Vein contrast"]],
   papel: [["wave", "Ondulación", "Waviness"], ["shadow", "Sombra", "Shadow"]],
   memphis: [["density", "Densidad", "Density"], ["size", "Tamaño de las figuras", "Shape size"], ["weight", "Grosor del trazo", "Stroke weight"]],

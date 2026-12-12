@@ -53,6 +53,12 @@ function knob(st, id, key, lo, mid, hi) {
   return v < 0.5 ? lo + (mid - lo) * v * 2 : mid + (hi - mid) * (v - 0.5) * 2;
 }
 
+// A discrete per-design choice (options list in DESIGN_PARAMS): 0 = automatic, 1.. = option.
+function choice(st, id, key) {
+  const v = st.dp && st.dp[id] && st.dp[id][key];
+  return Number.isInteger(v) && v > 0 ? v : 0;
+}
+
 function camera(st, W, H) {
   const S = st.size * Math.min(W, H) / 1080;
   return { cx: (+st.panX || 0) * S, cy: (+st.panY || 0) * S };
@@ -671,21 +677,49 @@ function renderMaterial(canvas, st, view) {
         stops = [0, 0.25, 0.5, 0.75, 1].map((t) => oklchRgb(L0 + (L1 - L0) * t, C * (0.45 + 0.75 * Math.sin(Math.PI * (0.15 + 0.7 * t))), h0 + hs * (t - 0.5)));
       }
       const ramp = makeLabLut(stops);
-      const mirror = rng() < 0.25; // the screen spans the ramp there and back (dark-light-dark)
-      const nb = Math.max(3, Math.round(knob(st, "oleaje", "layers", 0.5, 1, 2) * (mirror ? 4 + Math.floor(rng() * 3) : 5 + Math.floor(rng() * 8)))), period = 2 * nb - 2;
-      const ang = rng() < 0.7 ? (Math.floor(rng() * 4) + 0.5) * TAU / 4 + (rng() - 0.5) * 0.5 : rng() * TAU; // mostly diagonal
-      const dx = Math.cos(ang), dy = Math.sin(ang), span = Math.abs(W * dx) + Math.abs(H * dy);
-      const bw = span / (mirror ? period : nb), M = Math.max(W, H);
-      const radial = rng() < 0.3, D = span * (0.75 + rng() * 0.7); // arcs around a centre beyond the screen
-      const ccx = W / 2 - dx * D, ccy = H / 2 - dy * D;
-      const form = Math.floor(rng() * 4); // sine, cresting, double, organic
-      const L = M * (0.7 + rng() * 1.1), A1 = Math.min(bw * (0.5 + rng() * 1.7), L * 0.3) * knob(st, "oleaje", "wave", 0.1, 1, 1.2); // slope at most ~1.9: no folds
-      const p1 = rng() * TAU, p2 = rng() * TAU, mA = rng() * 0.3, drift = rng() * 0.14, sk = 0.5 + rng() * 0.4;
-      const fo = form === 3 ? makeFbm(rng, 2) : null, mr = Math.max(1, Math.round(TAU * D / L));
+      // Every seed draws the same raw choices in the same order, so "auto" keeps its old look;
+      // a chosen shape (Forma) then overrides some of them from its own seeded stream.
+      let mirror = rng() < 0.25; // the screen spans the ramp there and back (dark-light-dark)
+      const nbR = rng();
+      let nb0 = mirror ? 4 + Math.floor(nbR * 3) : 5 + Math.floor(nbR * 8);
+      let ang = rng() < 0.7 ? (Math.floor(rng() * 4) + 0.5) * TAU / 4 + (rng() - 0.5) * 0.5 : rng() * TAU; // mostly diagonal
+      let radial = rng() < 0.3; const dR = rng(); // arcs around a centre beyond the screen
+      let form = Math.floor(rng() * 4); // sine, cresting, double, organic (+ ridge, dune for shapes)
+      const lR = rng(), aR = rng();
+      let p1 = rng() * TAU, p2 = rng() * TAU, mA = rng() * 0.3, drift = rng() * 0.14, sk = 0.5 + rng() * 0.4;
+      let fo = form === 3 ? makeFbm(rng, 2) : null;
+      const aw = rng() * 0.55, nWR = rng(), pw = rng() * TAU, sdR = rng();
+      let lF = 1, aF = 1, dF = 1, ctr = null, mrO = 0;
+      const shape = choice(st, "oleaje", "shape");
+      if (shape) {
+        const r = mulberry32(st.seed * 977 + shape * 7919), u = (a, b) => a + (b - a) * r();
+        const diag = () => (Math.floor(r() * 4) + 0.5) * TAU / 4 + (r() - 0.5) * 0.5;
+        const flat = (tilt) => TAU / 4 + (r() - 0.5) * tilt; // bands stacked top to bottom
+        radial = false; mirror = false;
+        if (shape === 1) { ang = diag(); form = Math.floor(r() * 3); } // waves
+        else if (shape === 2) { ang = (r() < 0.5 ? 1 : -1) * flat(0.4); form = 5; sk = u(0.75, 0.95); lF = u(1, 1.5); aF = u(0.9, 1.3); drift = u(0.04, 0.14); mirror = r() < 0.3; } // dunes
+        else if (shape === 3) { ang = flat(0.2); form = 4; lF = u(0.55, 0.95); aF = u(1, 1.4); drift = u(0.25, 0.5); fo = makeFbm(r, 3); } // mountains
+        else if (shape === 4) { ang = flat(0.3); form = 3; lF = u(1.1, 1.7); aF = u(0.8, 1.15); drift = u(0.2, 0.4); fo = makeFbm(r, 2); } // hills
+        else if (shape === 5) { ang = diag(); radial = true; form = 0; dF = u(0.45, 0.9); aF = u(0.15, 0.4); mirror = r() < 0.3; } // arcs
+        else if (shape === 6) { radial = true; form = r() < 0.5 ? 0 : 2; aF = u(0.2, 0.5); mrO = 3 + Math.floor(r() * 5); ctr = [u(0.15, 0.85), u(0.15, 0.85)]; mirror = r() < 0.5; } // ripples
+        else if (shape === 7) { ang = diag(); mirror = true; form = r() < 0.5 ? 2 : 3; aF = u(1.2, 1.6); lF = u(0.8, 1.2); fo = makeFbm(r, 2); } // ribbons
+        nb0 = mirror ? 4 + Math.floor(r() * 3) : 5 + Math.floor(r() * 8);
+      }
+      const nb = Math.max(3, Math.round(knob(st, "oleaje", "layers", 0.5, 1, 2) * nb0)), period = 2 * nb - 2;
+      const dx = Math.cos(ang), dy = Math.sin(ang), M = Math.max(W, H);
+      const span = ctr ? Math.hypot(W, H) * 0.8 : Math.abs(W * dx) + Math.abs(H * dy);
+      const bw = span / (mirror ? period : nb);
+      const D = ctr ? M * 0.3 : span * (0.75 + dR * 0.7) * dF;
+      const ccx = ctr ? W * ctr[0] : W / 2 - dx * D, ccy = ctr ? H * ctr[1] : H / 2 - dy * D;
+      const L = M * (0.7 + lR * 1.1) * lF, A1 = Math.min(bw * (0.5 + aR * 1.7) * aF, L * 0.3) * knob(st, "oleaje", "wave", 0.1, 1, 1.2); // slope at most ~1.9: no folds
+      const mr = mrO || Math.max(1, Math.round(TAU * D / L));
+      const ridge = (x) => 1 - 2 * Math.abs(Math.sin(x / 2)); // sharp crests, round troughs
       const wave = (th, a, s) => form === 0 ? Math.sin(th) : form === 1 ? Math.sin(th + sk * Math.sin(th))
-        : form === 2 ? 0.8 * Math.sin(th) + 0.3 * Math.sin(2 * th + p2) : 1.5 * fo(a / L * 1.6, s / span * 0.3);
+        : form === 2 ? 0.8 * Math.sin(th) + 0.3 * Math.sin(2 * th + p2) : form === 3 ? 1.5 * fo(a / L * 1.6, s / span * 0.3)
+        : form === 4 ? 0.75 * ridge(th) + 0.25 * ridge(2.3 * th + p2) + 0.25 * fo(a / L * 1.5, s / span * 0.8)
+        : 0.85 * Math.sin(th + sk * Math.sin(th)) + 0.25 * Math.sin(0.5 * th + p2);
       // Layer rhythm: a gentle warp of the band index makes some layers broad and others thin.
-      const aw = rng() * 0.55, nW = nb * (0.7 + rng() * 0.9), pw = rng() * TAU;
+      const nW = nb * (0.7 + nWR * 0.9);
       const field = (X, Y) => {
         let s, a, th;
         if (radial) {
@@ -701,7 +735,7 @@ function renderMaterial(canvas, st, view) {
         return f + aw * Math.sin(TAU * f / nW + pw) * nW / TAU;
       };
       const tone = (i) => { const m = ((i % period) + period) % period; return (m < nb ? m : period - m) / (nb - 1); };
-      const sd = S * (1 + rng() * 1.6), sh = (st.theme === "light" ? 0.04 : 0.065) * knob(st, "oleaje", "shadow", 0, 1, 2.5), c = [0, 0, 0], n = [0, 0, 0], e = 0.5;
+      const sd = S * (1 + sdR * 1.6), sh = (st.theme === "light" ? 0.04 : 0.065) * knob(st, "oleaje", "shadow", 0, 1, 2.5), c = [0, 0, 0], n = [0, 0, 0], e = 0.5;
       pixels(ctx, canvas, { k, ox, oy }, (X, Y, out) => {
         const f = field(X, Y), g = Math.hypot(field(X + e, Y) - f, field(X, Y + e) - f) / e; // bands per design px
         const i = Math.floor(f), fr = f - i, up = 1 / Math.max(g, 1e-9); // design px per band, across
@@ -731,7 +765,8 @@ function renderMaterial(canvas, st, view) {
       // The tone field uses the ink nearest the ground in the dark palette (usually index 1).
       const ti = ref.reduce((m, c, i) => (i > 0 && Math.abs(lum(c) - lum(ref[0])) < Math.abs(lum(ref[m]) - lum(ref[0])) ? i : m), Math.min(1, N - 1));
       const tone = [cols[0], mix(cols[0], cols[ti], 0.5), cols[ti]];
-      const face = (cx, cy, pts, c) => { ctx.beginPath(); ctx.moveTo(cx, cy); for (const [px, py] of pts) ctx.lineTo(cx + px, cy + py); ctx.closePath(); ctx.fillStyle = css(c); ctx.fill(); };
+      const face = (cx, cy, pts, c) => { ctx.beginPath(); ctx.moveTo(cx, cy); for (const [px, py] of pts) ctx.lineTo(cx + px, cy + py); ctx.closePath(); ctx.fillStyle = ctx.strokeStyle = css(c); ctx.fill(); ctx.stroke(); };
+      ctx.lineWidth = 1 / k; ctx.lineJoin = "round"; // each face's own-colour hairline covers the antialiased seam to its neighbour
       for (let row = Math.floor((cy - a) / hs); row * hs < cy + H + a; row++) {
         for (let col = Math.floor((cx - w) / w); col * w < cx + W + w; col++) {
           const r = mulberry32((st.seed * 271) ^ Math.imul(row, 0x9e3779b1) ^ Math.imul(col, 0x85ebca6b)); // decorrelated per cube
