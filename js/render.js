@@ -666,10 +666,24 @@ function renderMaterial(canvas, st, view) {
       const labs = cols.map(rgbToOklab), sorted = cols.map((_, i) => i).sort((a, b) => labs[a][0] - labs[b][0]).map((i) => cols[i]);
       const chroma = (q) => Math.hypot(q[1], q[2]), rm = rng();
       let stops;
-      if (rm < 0.4 || N < 4) stops = spread(sorted, 5); // the whole palette, dark to light
+      // Stops at even steps of lightness, not of list position: palettes with one or two dark tones
+      // and many light accents would otherwise ramp almost entirely through the light ones.
+      const evenL = (list, n) => {
+        if (list.length <= n) return list.slice();
+        const L = list.map((c) => rgbToOklab(c)[0]), used = [];
+        for (let q = 0; q < n; q++) {
+          const tg = L[0] + (L[L.length - 1] - L[0]) * q / (n - 1);
+          let bi = -1; for (let i = 0; i < L.length; i++) if (!used.includes(i) && (bi < 0 || Math.abs(L[i] - tg) < Math.abs(L[bi] - tg))) bi = i;
+          used.push(bi);
+        }
+        return used.sort((a, b) => a - b).map((i) => list[i]);
+      };
+      if (rm < 0.4 || N < 4) stops = evenL(sorted, 5); // the whole palette, dark to light
       else if (rm < 0.7) { // one stretch of it: a closer, calmer harmony
         const m = Math.max(3, Math.ceil(N * (0.45 + rng() * 0.2))), s0 = Math.floor(rng() * (N - m + 1));
-        stops = spread(sorted.slice(s0, s0 + m), 5);
+        const sl = sorted.slice(s0, s0 + m); // anchored to the theme's end, so the ground still leads
+        if (st.theme === "light") { if (s0 + m < N) sl.push(sorted[N - 1]); } else if (s0 > 0) sl.unshift(sorted[0]);
+        stops = evenL(sl, 5);
       } else { // tonal: one ink from deep to pale, its hue drifting a little (navy to periwinkle)
         const il = inks.map(rgbToOklab), best = il.reduce((m, q) => (chroma(q) > chroma(m) ? q : m));
         const q = rng() < 0.6 ? best : il[Math.floor(rng() * il.length)], h0 = Math.atan2(q[2], q[1]), C = Math.max(0.02, chroma(q));
@@ -731,7 +745,15 @@ function renderMaterial(canvas, st, view) {
         if (!geo) f = s / bw + (mirror ? period / 2 : nb / 2);
         return f + (geo >= 2 ? 0.4 : 1) * aw * Math.sin(TAU * f / nW + pw) * nW / TAU; // rings: gentler, so the centre stays round
       };
-      const tone = (i) => { const m = ((i % period) + period) % period; return (m < nb ? m : period - m) / (nb - 1); };
+      // The theme sets which end of the ramp fills most of the screen: dark grounds keep most layers
+      // dark and save the light ones for a few accents (rings put them at the centre), light grounds
+      // the other way round. The steps stay monotonic, so the lighter layer is still the one on top.
+      const light = st.theme === "light", inv = mirror ? light : geo >= 2 && !light; // edges of the screen take the ground's end
+      const tone = (i) => {
+        const m = ((i % period) + period) % period; let t = (m < nb ? m : period - m) / (nb - 1);
+        if (inv) t = 1 - t;
+        return light ? 1 - Math.pow(1 - t, 1.6) : Math.pow(t, 1.6);
+      };
       const sd = S * (1 + sdR * 1.6), sh = (st.theme === "light" ? 0.04 : 0.065) * knob(st, "oleaje", "shadow", 0, 1, 2.5), c = [0, 0, 0], n = [0, 0, 0], e = 0.5;
       pixels(ctx, canvas, { k, ox, oy }, (X, Y, out) => {
         const f = field(X, Y), g = Math.hypot(field(X + e, Y) - f, field(X, Y + e) - f) / e; // bands per design px
