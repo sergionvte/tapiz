@@ -74,7 +74,7 @@ const hasText = (st) => typeof st.text === "string" && st.text.trim() !== "";
 const textFont = (st) => TEXT_FONTS.find(([id]) => id === st.textFont) || TEXT_FONTS[0];
 const textPlateOn = (st) => (typeof st.textBox === "boolean" ? st.textBox : st.style === "material");
 function textLayout(st, W, H) {
-  const [, fam, wt] = textFont(st), short = Math.min(W, H);
+  const [, fam, wt, , lhEm] = textFont(st), short = Math.min(W, H);
   const size = short * (0.035 + 0.165 * (st.textSize ?? 45) / 100);
   const lines = st.text.replace(/\r/g, "").split("\n").slice(0, 4).map((l) => (st.textUpper ? l.toLocaleUpperCase() : l).slice(0, 60));
   const font = `${wt} ${size}px "${fam}", sans-serif`, ls = size * (((st.textTrack ?? 20) / 100) * 0.5 - 0.1); // 20 → no tracking
@@ -82,7 +82,7 @@ function textLayout(st, W, H) {
   m.font = font;
   const widthOf = (t) => (ls ? Array.from(t).reduce((w, ch) => w + m.measureText(ch).width + ls, -ls) : m.measureText(t).width);
   const widths = lines.map(widthOf), tw = Math.max(1, ...widths);
-  const cap = m.measureText("H").actualBoundingBoxAscent || size * 0.7, lh = size * (fam === "Anton" || fam === "Caveat" ? 1.08 : 1.16);
+  const cap = m.measureText("H").actualBoundingBoxAscent || size * 0.7, lh = size * (lhEm || 1.16);
   const th = lh * (lines.length - 1) + cap, margin = short * 0.08, align = st.textAlign || "center";
   const cx = align === "left" ? margin + tw / 2 : align === "right" ? W - margin - tw / 2 : W / 2;
   const cy = H * (0.08 + 0.84 * (st.textY ?? 50) / 100), pad = size * 0.55;

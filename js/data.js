@@ -138,13 +138,21 @@ const GRADIENTS = [
   ["alba", "Alba"], ["haz", "Haz"], ["eco", "Eco"], ["filo", "Filo"], ["puntos", "Puntos"],
 ];
 const DESIGNS = { material: SHAPES, abstract: ABSTRACTS, gradient: GRADIENTS };
-// Fonts for the text on a wallpaper: [id, CSS family, weight, Spanish name]. Loaded from Google
-// Fonts (index.html); the canvas waits for each one (document.fonts.load) before drawing it.
+// Fonts for the text on a wallpaper: [id, CSS family, weight, Spanish name, line height (em)].
+// Loaded from Google Fonts (index.html); the canvas waits for each one (document.fonts.load)
+// before drawing it. Grouped as the chips show them: grotesques, poster, serifs, technical, hand.
 const TEXT_FONTS = [
-  ["grotesk", "Space Grotesk", 700, "Grotesca"], ["extendida", "Unbounded", 700, "Extendida"],
-  ["sans", "Instrument Sans", 600, "Sans"], ["condensada", "Anton", 400, "Condensada"],
-  ["serif", "Instrument Serif", 400, "Serif"], ["mono", "JetBrains Mono", 500, "Mono"],
-  ["manuscrita", "Caveat", 600, "Manuscrita"],
+  ["grotesk", "Space Grotesk", 700, "Grotesca"], ["sans", "Instrument Sans", 600, "Sans"],
+  ["bricolage", "Bricolage Grotesque", 700, "Bricolage"], ["syne", "Syne", 800, "Syne"],
+  ["extendida", "Unbounded", 700, "Extendida"], ["archivo", "Archivo Black", 400, "Negra"],
+  ["condensada", "Anton", 400, "Condensada", 1.08], ["bebas", "Bebas Neue", 400, "Póster", 1.02],
+  ["serif", "Instrument Serif", 400, "Serif"], ["playfair", "Playfair Display", 700, "Elegante"],
+  ["fraunces", "Fraunces", 600, "Suave"], ["dmserif", "DM Serif Display", 400, "Editorial"],
+  ["cinzel", "Cinzel", 600, "Romana"],
+  ["mono", "JetBrains Mono", 500, "Mono"], ["spacemono", "Space Mono", 700, "Máquina"],
+  ["orbitron", "Orbitron", 700, "Futurista"], ["silkscreen", "Silkscreen", 400, "Píxel", 1.2],
+  ["manuscrita", "Caveat", 600, "Manuscrita", 1.08], ["pacifico", "Pacifico", 400, "Cursiva", 1.32],
+  ["marker", "Permanent Marker", 400, "Plumón", 1.2],
 ];
 const DEFAULT_CUSTOM = ["#1b1f3b", "#53489a", "#e85d75", "#f6a96c", "#f8e1b8", "#fdf6ec"];
 
