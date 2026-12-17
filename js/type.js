@@ -62,42 +62,35 @@ function renderType(canvas, st, view) {
     for (const ch of s) { go(ch, x); x += ctx.measureText(ch).width + trackEm * px; }
   };
   const { stack, phrase } = typeText(st);
-  // Dynamic lettering (Ajustes › Letras dinámicas): some round capitals (O, U, A, E, Q, 0) shrink and
-  // ride the top or the bottom of their line, and a bar fills the space they leave, so the word
-  // stays a solid block, as in hand-drawn poster lettering. Never the first or last letter, never
-  // two in a row, at most two per line; the seed decides which. 0 = plain type.
+  // Dynamic lettering (Ajustes › Letras dinámicas): every letter keeps the full height of its line
+  // but takes its own width, as on stretched poster lettering. Round letters (O, D, C, G, Q, U) may
+  // spread wide (at most two per line), the rest swing a little narrower or wider, and the line is
+  // justified again so the block keeps its edge. The seed decides which; 0 = plain type.
   const dyn = knob(st, st.typo, "dyn", 0, 0.8, 1);
   const plan = (s, li) => {
     const rr = mulberry32(st.seed * 733 + li * 977 + 5), chars = Array.from(s);
     ctx.font = font(100);
-    const g = chars.map((ch) => ({ ch, w: ctx.measureText(ch).width / 100, sc: 1, up: false }));
-    let n = 0;
-    for (let i = 1; i < g.length - 1 && n < 2; i++) {
-      const c = g[i].ch, p = /[O0Q]/.test(c) ? 0.85 : /[UAE]/.test(c) ? 0.45 : 0;
-      if (!p || g[i - 1].sc < 1 || /\s/.test(g[i - 1].ch) || /\s/.test(g[i + 1].ch)) continue;
-      if (rr() < p * dyn) { g[i].sc = 0.6; g[i].up = rr() < 0.6; n++; }
+    const g = chars.map((ch) => ({ ch, w: ctx.measureText(ch).width / 100, sx: 1 }));
+    let wide = 0;
+    for (const q of g) {
+      if (!/[\p{L}\p{N}]/u.test(q.ch)) continue;
+      if (/[ODCGQU0]/.test(q.ch) && wide < 2 && rr() < 0.55) { q.sx = 1 + (0.4 + 0.35 * rr()) * dyn; wide++; }
+      else q.sx = 1 + (rr() - 0.55) * 0.55 * dyn;
     }
     return g;
   };
-  const planWidth = (g) => g.reduce((w, q) => w + q.w * q.sc, 0) + trackEm * (g.length - 1); // at 1 px
+  const planWidth = (g) => g.reduce((w, q) => w + q.w * q.sx, 0) + trackEm * (g.length - 1); // at 1 px
   // Draws a planned line left-aligned at baseline y: whole string when plain (keeps the font's
-  // kerning), letter by letter with bars when it has small letters.
+  // kerning), letter by letter, each scaled to its width, otherwise.
   const drawRow = (r, x, y) => {
-    if (!r.g || r.g.every((q) => q.sc === 1)) return put(r.s, x, y, r.px);
+    if (!r.g || r.g.every((q) => Math.abs(q.sx - 1) < 1e-3)) return put(r.s, x, y, r.px);
+    ctx.font = font(r.px);
     for (const q of r.g) {
-      const fs = r.px * q.sc, adv = q.w * fs, sp = trackEm * r.px;
-      ctx.font = font(fs);
-      if (q.sc === 1) { ctx.fillText(q.ch, x, y); x += adv + sp; continue; }
-      const free = r.cap * (1 - q.sc), barH = free * 0.62, by = q.up ? y - r.cap + r.cap * q.sc : y;
-      // A shrunk letter loses stroke weight: a stroke of its own colour brings it back to the
-      // weight of its neighbours, as in drawn lettering.
-      ctx.fillText(q.ch, x, by);
-      ctx.lineWidth = fs * 0.2 * (1 - q.sc) * 0.5; ctx.lineJoin = "round"; ctx.strokeStyle = ctx.fillStyle; ctx.strokeText(q.ch, x, by);
-      // the bar spans the small letter and reaches halfway into the spacing on each side
-      ctx.fillRect(x - sp * 0.5, q.up ? y - barH : y - r.cap, adv + sp, barH);
-      x += adv + sp;
+      ctx.save(); ctx.translate(x, y); ctx.scale(q.sx, 1); ctx.fillText(q.ch, 0, 0); ctx.restore();
+      x += q.w * r.px * q.sx + trackEm * r.px;
     }
   };
+
   const size = (st.textSize ?? 45) / 100, cy0 = H * (0.08 + 0.84 * (st.textY ?? 50) / 100), align = st.textAlign || "center";
   const margin = short * 0.08;
   const placeX = (w) => (align === "left" ? margin : align === "right" ? W - margin - w : (W - w) / 2);
@@ -105,7 +98,7 @@ function renderType(canvas, st, view) {
   // Lines of a justified stack: each sized so it spans width colW; then fitted to maxH.
   const justify = (lines, colW, maxH, gapEm, dynamic = false) => {
     let rows = lines.map((s, li) => {
-      const g = dynamic && dyn > 0 ? plan(s, li) : null, wide = g && g.some((q) => q.sc < 1) ? planWidth(g) : widthAt(s, 1);
+      const g = dynamic && dyn > 0 ? plan(s, li) : null, wide = g && g.some((q) => Math.abs(q.sx - 1) >= 1e-3) ? planWidth(g) : widthAt(s, 1);
       const px = colW / Math.max(1e-6, wide); return { s, g, px, cap: px * capR };
     });
     const total = () => rows.reduce((h, r) => h + r.cap, 0) + gapEm * (rows.length - 1) * rows.reduce((m, r) => m + r.cap, 0) / rows.length;
@@ -198,7 +191,7 @@ function renderType(canvas, st, view) {
     }
     default: { // bloque: justified poster stack
       const colW = (W - 2 * margin) * (0.5 + 0.5 * size);
-      const gapEm = dyn > 0 ? 0.11 : 0.14, J = justify(stack, colW, H * 0.62, gapEm, true), x0 = placeX(J.colW);
+      const gapEm = 0.12, J = justify(stack, colW, H * 0.62, gapEm, true), x0 = placeX(J.colW);
       let y = Math.max(0, Math.min(H - J.height, cy0 - J.height / 2));
       J.rows.forEach((r, i) => { y += r.cap; ctx.fillStyle = css(ink(i)); drawRow(r, x0, y); y += r.cap * gapEm; });
     }
