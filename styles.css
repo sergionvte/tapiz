@@ -145,7 +145,7 @@ svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; s
 .tabs { display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tabs button {
-  flex: 1 1 auto; min-height: 36px; padding: 0 10px; font: 600 14px/1 var(--font-body); color: var(--muted);
+  flex: 1 1 auto; min-height: 36px; padding: 0 6px; font: 600 13px/1 var(--font-body); color: var(--muted);
   background: transparent; border: 0; border-radius: var(--r-sm); cursor: pointer; white-space: nowrap;
   transition: background-color .12s, color .12s, box-shadow .12s;
 }
@@ -448,3 +448,24 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .dp-box { display: grid; gap: 12px; min-width: 0; }
 .dp-box[hidden] { display: none; }
 .dp-box .btns { justify-content: flex-start; }
+
+/* ---- Text tab ---- */
+textarea {
+  font: inherit; font-size: 15px; line-height: 1.35; color: var(--fg); background: var(--surface-2);
+  border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; width: 100%; min-height: 68px; resize: vertical;
+  -webkit-user-select: text; user-select: text;
+}
+@media (pointer: coarse) { textarea { font-size: 16px; } }
+.fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+.font-chip {
+  position: relative; display: grid; justify-items: center; gap: 2px; padding: 10px 6px 8px; cursor: pointer;
+  border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2);
+  transition: background-color .12s, border-color .12s, box-shadow .12s;
+}
+.font-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.font-chip .sample { font-size: 26px; line-height: 1.15; color: var(--fg); }
+.font-chip .name { font-size: 12px; color: var(--muted); }
+.font-chip:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.font-chip:has(input:checked) .name { color: var(--fg); font-weight: 600; }
+.font-chip:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (hover: hover) { .font-chip:hover { border-color: var(--line-strong); } }

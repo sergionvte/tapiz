@@ -573,56 +573,42 @@ function renderArt(canvas, st, view) {
 
 
     case "curvas": {
-      // Relief map plotted in silver: dense hairline contours in one ink on a near-black ground,
-      // brighter on the high ground, with the highest peaks filled in. Each seed surveys its own
-      // land: rolling hills, sharp ridges, pitted basins or islands in a still sea, at its own scale
-      // and line density, with or without filled peaks and accent index lines.
+      // Minimal contour map, the look of topographic wallpapers: smooth rolling land drawn as nested
+      // closed loops, every line the same weight and the same ink, on a flat ground (no shading, no
+      // filled peaks). Dark: grey lines on near-black; light: soft grey lines on pale grey. The
+      // palette only tints ground and ink. Each seed surveys its own land: scale, how round or
+      // drawn-out the hills are, and how they flow.
       const labs = cols.map(rgbToOklab), byL = labs.map((_, i) => i).sort((a, b) => labs[a][0] - labs[b][0]);
       const lo = labs[byL[0]], hi = labs[byL[N - 1]], chroma = (q) => Math.hypot(q[1], q[2]);
-      const il = inks.map(rgbToOklab), vivid = il.reduce((m, q) => (chroma(q) > chroma(m) ? q : m));
-      const g0 = dark ? [Math.min(0.17, lo[0] * 0.45), lo[1] * 0.5, lo[2] * 0.5] : [Math.max(0.93, Math.min(0.97, hi[0] + 0.03)), hi[1] * 0.5, hi[2] * 0.5];
-      // Line ink: plain silver, the palette's own pale tint, or a two-ink ramp that warms with height.
-      const im = rng(), far = dark ? hi : lo;
-      const silver = dark ? [Math.max(0.92, hi[0]), hi[1] * 0.25, hi[2] * 0.25] : [Math.min(0.28, lo[0]), lo[1] * 0.4, lo[2] * 0.4];
-      const tint = dark ? [Math.max(0.86, hi[0]), hi[1], hi[2]] : [Math.min(0.32, lo[0]), lo[1], lo[2]];
-      const vv = [dark ? Math.max(0.62, vivid[0]) : Math.min(0.5, vivid[0]), vivid[1], vivid[2]];
-      const inkLo = im < 0.45 ? silver : im < 0.75 ? tint : vv, inkHi = im < 0.75 ? inkLo : tint;
-      const accent = chroma(vivid) > 0.05 ? vv : far.map((v, i) => (i ? v : dark ? 1 : 0.15));
-      const kind = Math.floor(rng() * 4); // 0 rolling, 1 ridges, 2 basins, 3 islands
-      const sc = kn("terrain", 1.8, 1, 0.5) / (S * (kind === 1 ? 60 + rng() * 50 : 38 + rng() * 52)), e = 0.0015, seed = st.seed;
-      const LV = (kind === 2 ? 16 + rng() * 16 : 18 + rng() * 24) * kn("density", 0.45, 1, 1.8), warp = 0.15 + rng() * 0.4;
-      const f1 = makeFbm(rng, 3), fw = makeFbm(rng, 2);
-      const rngH = [[-0.65, 0.65], [-0.75, 0.6], [-0.45, 0.85], [-0.65, 0.65]][kind];
-      const sea = kind === 3 ? -0.12 + rng() * 0.2 : -9;
+      const vivid = inks.map(rgbToOklab).reduce((m, q) => (chroma(q) > chroma(m) ? q : m));
+      const tint = (q, c) => { const n = Math.max(chroma(q), 1e-9), keep = Math.min(c, chroma(q)) / n; return [q[1] * keep, q[2] * keep]; };
+      const [ga, gb] = tint(lo, 0.03), [ia, ib] = tint(vivid, 0.05);
+      const g0 = dark ? [0.155, ga, gb] : [0.945, ga * 0.6, gb * 0.6];
+      const contrast = kn("contrast", 0.45, 1, 1.5);
+      const ink = [g0[0] + (dark ? 0.47 : -0.25) * contrast, ia, ib];
+      const sc = kn("terrain", 1.7, 1, 0.55) / (S * (30 + rng() * 12)), e = 0.0015;
+      const LV = (8.5 + rng() * 3) * kn("density", 0.5, 1, 1.9); // contour levels per unit of height
+      const ang = rng() * Math.PI, ca = Math.cos(ang), sa = Math.sin(ang), stretch = 1 + rng() * 0.45; // drawn-out hills
+      // Round, blobby land: one broad octave plus a soft second one, gently warped (no fine wiggles).
+      const n1 = makeSimplex(rng), n2 = makeSimplex(rng), nw = makeSimplex(rng), warp = 0.18 + rng() * 0.22, oct = 0.22 + rng() * 0.12;
       const height = (x, y) => {
-        const q = fw(x * 0.6, y * 0.6), b = f1(x + warp * q + 1.7, y - warp * q + 2.9);
-        return kind === 1 ? 0.6 - 2 * Math.sqrt(b * b + 0.0015) : kind === 2 ? 2 * Math.sqrt(b * b + 0.002) - 0.5 : b;
+        const U = (x * ca + y * sa) / stretch, V = y * ca - x * sa, q = nw(U * 0.45 + 3.1, V * 0.45 - 1.7);
+        const X = U + warp * q, Y = V - warp * q;
+        return 0.62 * n1(X, Y) + oct * n2(X * 2.1 + 5.3, Y * 2.1 - 8.2);
       };
-      const peaks = rng() < 0.65, peak = rngH[1] - (kind === 1 ? 0.07 : 0.12 + rng() * 0.08), peakInk = rng() < 0.5 ? accent : inkHi;
-      const IDX = rng() < 0.55 ? 4 + Math.floor(rng() * 3) : 0, lw0 = (1.1 + rng() * 0.9) * u * k * kn("weight", 0.5, 1, 2.4), lw = Math.max(0.6, lw0), lwi = lw * 1.8;
-      const shade = rng() < 0.5; // faint hill shading of the ground
-      const lc = [0, 0, 0];
+      // Two weights, as on printed maps: every IDX-th contour is bolder and brighter.
+      const IDX = 4 + Math.floor(rng() * 2), wk = kn("weight", 0.4, 1, 2);
+      const lw0 = 3.4 * u * k * wk, lw = Math.max(0.7, lw0), lwi = Math.max(1.1, 6.4 * u * k * wk);
       pixels(ctx, canvas, pv, (X, Y, out) => {
         const x = X * sc, y = Y * sc, h = height(x, y);
         const gx = (height(x + e, y) - h) / e, gy = (height(x, y + e) - h) / e, gr = Math.max(Math.hypot(gx, gy) * sc / k, 1e-9); // height per canvas px
-        const up = clamp01((h - rngH[0]) / (rngH[1] - rngH[0]));
-        let L0 = g0[0] + (dark ? 0.035 : -0.025) * up + (shade ? (gx - gy) * (dark ? 0.008 : 0.004) : 0);
-        const land = clamp01((h - sea) / gr + 0.5); // coast antialiased
-        // Distance to the nearest contour in canvas px; packed lines blend to their mean coverage
-        // (a tone, not a shimmer) when they come closer than a few pixels, as in small previews.
+        // Distance to the nearest contour in canvas px; lines packed closer than a few px blend to
+        // their mean coverage (a tone, not a shimmer), as in small previews.
         const f = (h + 1) * LV, lvl = Math.round(f), gap = 1 / (LV * gr), dpx = Math.abs(f - lvl) * gap;
-        const index = IDX && lvl % IDX === 0, w = index ? lwi : lw;
-        const sharp = clamp01(w / 2 + 0.5 - dpx), mean = Math.min(1, lw0 * (index ? 1.8 : 1) / gap), blend = clamp01((gap - 2) / 3);
-        const bright = (0.4 + 0.6 * up) * (0.55 + 0.45 * hash3(lvl, 7, seed));
-        let a = (mean + (sharp - mean) * blend) * Math.min(1, bright + (index ? 0.35 : 0)) * land;
-        if (kind === 3) a = Math.max(a, clamp01(1.2 / 2 + 0.5 - Math.abs(h - sea) / gr) * 0.9); // shoreline
-        const t = up;
-        for (let i = 0; i < 3; i++) lc[i] = index && im >= 0.45 ? accent[i] : inkLo[i] + (inkHi[i] - inkLo[i]) * t;
-        if (peaks) { // filled peaks; in the light theme a tint, not a blot
-          const pk = clamp01((h - peak) / gr + 0.5) * (dark ? 0.92 : 0.5);
-          if (pk > a) { a = pk; for (let i = 0; i < 3; i++) lc[i] = peakInk[i]; }
-        }
-        oklabInto(L0 + (lc[0] - L0) * a, g0[1] + (lc[1] - g0[1]) * a, g0[2] + (lc[2] - g0[2]) * a, out);
+        const major = lvl % IDX === 0, w = major ? lwi : lw;
+        const sharp = clamp01(w / 2 + 0.5 - dpx), mean = Math.min(1, (lw0 + (lwi - lw0) / IDX) / gap), blend = clamp01((gap - 2) / 3);
+        const a = (mean + (sharp - mean) * blend) * (major ? 1 : 0.78);
+        oklabInto(g0[0] + (ink[0] - g0[0]) * a, g0[1] + (ink[1] - g0[1]) * a, g0[2] + (ink[2] - g0[2]) * a, out);
       });
       break;
     }
@@ -1001,5 +987,9 @@ function renderArt(canvas, st, view) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.shadowColor = "transparent";
   // Smooth styles get a finer grain than the textured ones.
+  if (hasText(st)) {
+    const byL = cols.slice().sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]));
+    drawText(ctx, st, view, textLayout(st, W, H), cols[0], byL[N - 1], byL[0]);
+  }
   addGrain(ctx, canvas.width, canvas.height, st.grain * 0.5, view.grainScale ?? 1);
 }

@@ -14,9 +14,9 @@ if (navigator.maxTouchPoints > 0) for (const ev of ["gesturestart", "gesturechan
 <meta name="theme-color" content="#0b0c14" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tapiz">
-<link rel="icon" href="favicon.ico?v=62" sizes="48x48">
-<link rel="icon" href="icon.svg?v=62" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-180.png?v=62">
+<link rel="icon" href="favicon.ico?v=63" sizes="48x48">
+<link rel="icon" href="icon.svg?v=63" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png?v=63">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Tapiz</title>
 <!-- Link previews (WhatsApp, iMessage, X…). Crawlers never see the #d=… design, so the preview is the generic cover. -->
@@ -30,8 +30,8 @@ if (navigator.maxTouchPoints > 0) for (const ev of ["gesturestart", "gesturechan
 <meta property="og:image:height" content="720">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@700&display=swap">
-<link rel="stylesheet" href="styles.css?v=62">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Caveat:wght@600&family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@700&family=Unbounded:wght@700&display=swap">
+<link rel="stylesheet" href="styles.css?v=63">
 </head>
 <body>
 <div class="app">
@@ -76,6 +76,7 @@ if (navigator.maxTouchPoints > 0) for (const ev of ["gesturestart", "gesturechan
         <button type="button" role="tab" data-tab="design" id="tab-design" aria-controls="panel">Diseño</button>
         <button type="button" role="tab" data-tab="color" id="tab-color" aria-controls="panel">Color</button>
         <button type="button" role="tab" data-tab="adjust" id="tab-adjust" aria-controls="panel">Ajustes</button>
+        <button type="button" role="tab" data-tab="text" id="tab-text" aria-controls="panel">Texto</button>
         <button type="button" role="tab" data-tab="screen" id="tab-screen" aria-controls="panel">Pantalla</button>
         <button type="button" role="tab" data-tab="fav" id="tab-fav" aria-controls="panel">Favoritos</button>
       </nav>
@@ -182,6 +183,39 @@ if (navigator.maxTouchPoints > 0) for (const ev of ["gesturestart", "gesturechan
           <p class="hint" id="seedOut" data-only="material abstract gradient"></p>
         </fieldset>
 
+        <!-- Texto -->
+        <fieldset class="group" data-tab="text">
+          <legend class="sr-only">Texto</legend>
+          <textarea id="text" rows="2" maxlength="240" placeholder="Escribe un texto (opcional)" aria-label="Texto del fondo" spellcheck="false"></textarea>
+          <p class="hint" id="textHint">Hasta 4 líneas. Se guarda con el diseño en Favoritos y en los enlaces.</p>
+        </fieldset>
+        <fieldset class="group" data-tab="text">
+          <legend>Tipografía</legend>
+          <div class="fonts" id="fonts" role="radiogroup" aria-label="Tipografía"></div>
+        </fieldset>
+        <fieldset class="group" data-tab="text">
+          <legend>Composición</legend>
+          <div class="slider"><label for="textSize">Tamaño</label><output for="textSize" id="textSizeOut"></output><input type="range" id="textSize" min="0" max="100" step="1"></div>
+          <div class="slider"><label for="textY">Posición vertical</label><output for="textY" id="textYOut"></output><input type="range" id="textY" min="0" max="100" step="1"></div>
+          <div class="slider"><label for="textTrack">Espaciado entre letras</label><output for="textTrack" id="textTrackOut"></output><input type="range" id="textTrack" min="0" max="100" step="1"></div>
+          <div class="seg full" role="radiogroup" aria-label="Alineación del texto">
+            <input type="radio" name="textAlign" id="alignLeft" value="left"><label for="alignLeft">Izquierda</label>
+            <input type="radio" name="textAlign" id="alignCenter" value="center"><label for="alignCenter">Centro</label>
+            <input type="radio" name="textAlign" id="alignRight" value="right"><label for="alignRight">Derecha</label>
+          </div>
+          <span class="check"><input type="checkbox" id="textUpper"><label for="textUpper">Mayúsculas</label></span>
+          <span class="check"><input type="checkbox" id="textBox"><label for="textBox">Caja plana detrás del texto</label></span>
+          <div class="seg full" id="textEdgeRow" role="radiogroup" aria-label="Figuras junto a la caja" data-only="material">
+            <input type="radio" name="textEdge" id="edgeSkip" value="skip"><label for="edgeSkip">Quitar figuras</label>
+            <input type="radio" name="textEdge" id="edgeRound" value="round"><label for="edgeRound">Redondear puntas</label>
+          </div>
+          <p class="hint" id="textBoxHint" data-only="material"></p>
+          <div class="color-field">
+            <label for="textColor">Color del texto</label>
+            <span class="row"><span class="check"><input type="checkbox" id="textColorAuto"><label for="textColorAuto">Automático</label></span><input type="color" id="textColor"></span>
+          </div>
+        </fieldset>
+
         <!-- Pantalla -->
         <fieldset class="group" data-tab="screen">
           <legend class="sr-only">Pantalla</legend>
@@ -237,12 +271,12 @@ if (navigator.maxTouchPoints > 0) for (const ev of ["gesturestart", "gesturechan
   </div>
 </div>
 
-<script src="js/i18n.js?v=62"></script>
-<script src="js/data.js?v=62"></script>
-<script src="js/noise.js?v=62"></script>
-<script src="js/render.js?v=62"></script>
-<script src="js/art.js?v=62"></script>
-<script src="js/heic.js?v=62"></script>
-<script src="js/app.js?v=62"></script>
+<script src="js/i18n.js?v=63"></script>
+<script src="js/data.js?v=63"></script>
+<script src="js/noise.js?v=63"></script>
+<script src="js/render.js?v=63"></script>
+<script src="js/art.js?v=63"></script>
+<script src="js/heic.js?v=63"></script>
+<script src="js/app.js?v=63"></script>
 </body>
 </html>
