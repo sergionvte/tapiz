@@ -4,10 +4,11 @@
 
   // Everything that defines a design (shared by favourites and links).
   const DESIGN_KEYS = ["tiles", "style", "theme", "base", "bottomAuto", "bottom", "dotAuto", "dot", "pattern", "shape", "abstract",
-    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "topoChaos", "fluid", "solidRows", "solidAuto", "solidColor", "solidFade", "solidGrad", "panX", "panY", "gpts", "gmode", "gsoft", "gwarp", "gsteps", "granAmt", "granSize", "dp"];
+    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "topoChaos", "fluid", "solidRows", "solidAuto", "solidColor", "solidFade", "solidGrad", "panX", "panY", "gpts", "gmode", "gsoft", "gwarp", "gsteps", "granAmt", "granSize", "dp", "text", "textFont", "textSize", "textY", "textTrack", "textAlign", "textUpper", "textBox", "textColorAuto", "textColor", "textEdge"];
 
   // Designs saved before drag-to-move existed carry no offset: they open unmoved.
-  const UNMOVED = { panX: 0, panY: 0 };
+  // Text came later too: designs without it open with none (thumbnails never show it either).
+  const UNMOVED = { panX: 0, panY: 0, text: "" };
 
   // ---------- state ----------
   let state = Object.assign({
@@ -16,6 +17,7 @@
     palette: "costa", lastPalette: "costa", layers: 10, seed: 7, custom: DEFAULT_CUSTOM.slice(), menubar: false,
     topoWidth: 40, topoLines: 50, topoShade: 70, topoChaos: 40, fluid: 50, solidRows: 0, solidAuto: true, solidColor: "#1b1f3b", solidFade: false, solidGrad: false,
     gpts: null, gmode: "suave", gsoft: 50, gwarp: 0, gsteps: 0, granAmt: 50, granSize: 0, dp: {},
+    text: "", textFont: "grotesk", textSize: 45, textY: 50, textTrack: 20, textAlign: "center", textUpper: false, textColorAuto: true, textColor: "#ffffff", textEdge: "skip",
   }, ORIGINAL);
   try {
     const saved = JSON.parse(localStorage.getItem("tapiz-state") || localStorage.getItem("perforado-state") || "null");
@@ -34,6 +36,14 @@
   function sanitize() {
     const has = (list, id) => list.some(([x]) => x === id);
     if (state.format !== "webp") state.format = "png";
+    state.text = typeof state.text === "string" ? state.text.slice(0, 240) : "";
+    if (!TEXT_FONTS.some(([id]) => id === state.textFont)) state.textFont = "grotesk";
+    for (const [k, d] of [["textSize", 45], ["textY", 50], ["textTrack", 20]]) state[k] = Number.isFinite(+state[k]) ? Math.max(0, Math.min(100, +state[k])) : d;
+    if (!["left", "center", "right"].includes(state.textAlign)) state.textAlign = "center";
+    if (state.textEdge !== "round") state.textEdge = "skip";
+    state.textUpper = !!state.textUpper; state.textColorAuto = state.textColorAuto !== false;
+    if (typeof state.textBox !== "boolean") delete state.textBox; // unset: on for Material, off elsewhere
+    if (!/^#[0-9a-f]{6}$/i.test(state.textColor)) state.textColor = "#ffffff";
     if (!has(STYLES, state.style)) state.style = "pattern";
     if (!has(PATTERNS, state.pattern)) state.pattern = "perforado";
     if (!has(SHAPES, state.shape)) state.shape = "bauhaus";
@@ -218,7 +228,23 @@
   // Thumbnails only live in the Design tab: changes elsewhere just mark them stale, and they are
   // redrawn (a few per frame) when that tab is showing and nothing is being dragged.
   let pending = 0, thumbsDirty = true;
+  // The canvas only draws a web font once it has loaded: ask for it, draw now with the fallback and
+  // again when it arrives. Exports wait for it (fontReady).
+  const loadedFonts = new Set();
+  const fontReady = (st = state) => {
+    if (!hasText(st)) return Promise.resolve();
+    const [, fam, wt] = textFont(st);
+    return document.fonts.load(`${wt} 40px "${fam}"`, st.text).catch(() => {});
+  };
+  function needFont() {
+    if (!hasText(state)) return;
+    const key = textFont(state)[0] + "|" + state.text;
+    if (loadedFonts.has(key)) return;
+    loadedFonts.add(key);
+    fontReady().then(() => draw(false));
+  }
   function draw(thumbs = true) {
+    needFont();
     cancelAnimationFrame(pending);
     if (thumbs) thumbsDirty = true;
     pending = requestAnimationFrame(() => {
@@ -464,6 +490,17 @@
       sw.append(btn);
     });
 
+    const fb = $("fonts");
+    TEXT_FONTS.forEach(([id, fam, wt]) => {
+      const lab = document.createElement("label"); lab.className = "font-chip";
+      const inp = document.createElement("input"); inp.type = "radio"; inp.name = "textFont"; inp.value = id; inp.id = "font-" + id;
+      const sample = document.createElement("span"); sample.className = "sample"; sample.textContent = "Aa";
+      sample.style.fontFamily = `"${fam}", sans-serif`; sample.style.fontWeight = wt;
+      const nm = document.createElement("span"); nm.className = "name"; nm.textContent = t("fontNames")[id];
+      inp.addEventListener("change", () => { state.textFont = id; syncInputs(); draw(false); });
+      lab.append(inp, sample, nm); fb.append(lab);
+    });
+
     const pl = $("palettes");
     PALETTES.forEach(([id, name]) => {
       const lab = document.createElement("label"); lab.className = "pal";
@@ -502,7 +539,7 @@
     size: (v) => `${(+v).toFixed(1)} px`, dotSize: (v) => `${v}%`, contrast: (v) => `${v}%`, grad: (v) => `${v}%`,
     layers: (v) => `${v}`, grain: (v) => `${v}%`, soft: (v) => (+v === 0 ? t("sharp") : `${v}%`), relief: (v) => (+v === 0 ? t("flat") : `${v}%`),
     fluid: (v) => `${v}%`, topoWidth: (v) => `${v}%`, topoLines: (v) => `${v}%`, topoChaos: (v) => `${v}%`, topoShade: (v) => (+v === 0 ? t("plain") : `${v}%`),
-    granAmt: (v) => `${v}%`, granSize: (v) => (+v === 0 ? t("fine") : `${v}%`),
+    granAmt: (v) => `${v}%`, textSize: (v) => `${v}%`, textY: (v) => `${v}%`, textTrack: (v) => `${(+v - 20) * 5 / 10}%`, granSize: (v) => (+v === 0 ? t("fine") : `${v}%`),
     gsoft: (v) => `${v}%`, gwarp: (v) => (+v === 0 ? t("none") : `${v}%`), gsteps: (v) => (+v < 2 ? t("continuous") : `${v}`),
   };
 
@@ -594,6 +631,14 @@
     $("fmtWebp").disabled = !WEBP;
     $("formatHint").textContent = !WEBP ? t("webpNo") : f.ext === "webp" ? t("fmtWebp") : t("fmtPng");
     $("saveLabel").textContent = t("saveAs", f.label);
+    if (document.activeElement !== $("text")) $("text").value = state.text;
+    const fc = $("font-" + state.textFont); if (fc) fc.checked = true;
+    const ac = $("align" + state.textAlign[0].toUpperCase() + state.textAlign.slice(1)); if (ac) ac.checked = true;
+    $("textUpper").checked = state.textUpper; $("textBox").checked = textPlateOn(state);
+    $("edgeSkip").checked = state.textEdge !== "round"; $("edgeRound").checked = state.textEdge === "round";
+    if (!textPlateOn(state)) { $("textEdgeRow").hidden = true; $("textBoxHint").hidden = true; }
+    $("textBoxHint").textContent = state.textEdge === "round" ? t("edgeRound") : t("edgeSkip");
+    $("textColorAuto").checked = state.textColorAuto; $("textColor").disabled = state.textColorAuto; $("textColor").value = state.textColor;
     $("shareLabel").textContent = canShareFiles ? t("shareBtn") : t("copyBtn");
     document.querySelectorAll(".tabs button").forEach((b) => { b.tabIndex = b.dataset.tab === state.tab ? 0 : -1; });
     $("panel").setAttribute("aria-labelledby", "tab-" + state.tab);
@@ -692,6 +737,16 @@
     });
     $("mock").addEventListener("change", (e) => { state.mock = e.target.checked; updateClock(); draw(false); });
     document.querySelectorAll('input[name="theme"]').forEach((r) => r.addEventListener("change", (e) => { state.theme = e.target.value; syncInputs(); draw(); }));
+    $("text").addEventListener("input", (e) => { state.text = e.target.value.slice(0, 240); drawLive(false); });
+    document.querySelectorAll('input[name="textAlign"]').forEach((r) => r.addEventListener("change", (e) => { state.textAlign = e.target.value; draw(false); }));
+    $("textUpper").addEventListener("change", (e) => { state.textUpper = e.target.checked; draw(false); });
+    $("textBox").addEventListener("change", (e) => { state.textBox = e.target.checked; syncInputs(); draw(false); });
+    document.querySelectorAll('input[name="textEdge"]').forEach((r) => r.addEventListener("change", (e) => { state.textEdge = e.target.value; syncInputs(); draw(false); }));
+    $("textColorAuto").addEventListener("change", (e) => {
+      if (!e.target.checked) state.textColor = state.theme === "light" ? "#1a1a1a" : "#ffffff";
+      state.textColorAuto = e.target.checked; syncInputs(); draw(false);
+    });
+    $("textColor").addEventListener("input", (e) => { state.textColor = e.target.value; drawLive(false); });
     $("base").addEventListener("input", (e) => { state.base = e.target.value; syncInputs(); drawLive(); });
     $("bottomAuto").addEventListener("change", (e) => {
       if (!e.target.checked) state.bottom = rgbToHex(palette(state).bottomAutoColor);
@@ -876,6 +931,7 @@
   const designTag = () => state.style === "pattern" ? state.pattern : `${currentDesign()}-${state.palette}`;
   // Full-resolution render of the current design (optionally in the other theme) in the chosen format.
   async function exportImage(theme = state.theme) {
+    await fontReady();
     const { w, h } = dims(), f = fmt();
     const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
     render(cv, Object.assign(renderState(), { theme }), { W: w, H: h });
@@ -921,6 +977,7 @@
     btn.disabled = true; $("busy").hidden = false; setStatus(t("dynGenerating", w, h), { ms: 0 });
     await new Promise((r) => setTimeout(r, 40));
     try {
+      await fontReady();
       const shot = (theme) => {
         const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
         render(cv, Object.assign(renderState(), { theme }), { W: w, H: h }); return cv;

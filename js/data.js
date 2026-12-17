@@ -138,6 +138,22 @@ const GRADIENTS = [
   ["alba", "Alba"], ["haz", "Haz"], ["eco", "Eco"], ["filo", "Filo"], ["puntos", "Puntos"],
 ];
 const DESIGNS = { material: SHAPES, abstract: ABSTRACTS, gradient: GRADIENTS };
+// Fonts for the text on a wallpaper: [id, CSS family, weight, Spanish name, line height (em)].
+// Loaded from Google Fonts (index.html); the canvas waits for each one (document.fonts.load)
+// before drawing it. Grouped as the chips show them: grotesques, poster, serifs, technical, hand.
+const TEXT_FONTS = [
+  ["grotesk", "Space Grotesk", 700, "Grotesca"], ["sans", "Instrument Sans", 600, "Sans"],
+  ["bricolage", "Bricolage Grotesque", 700, "Bricolage"], ["syne", "Syne", 800, "Syne"],
+  ["extendida", "Unbounded", 700, "Extendida"], ["archivo", "Archivo Black", 400, "Negra"],
+  ["condensada", "Anton", 400, "Condensada", 1.08], ["bebas", "Bebas Neue", 400, "Póster", 1.02],
+  ["serif", "Instrument Serif", 400, "Serif"], ["playfair", "Playfair Display", 700, "Elegante"],
+  ["fraunces", "Fraunces", 600, "Suave"], ["dmserif", "DM Serif Display", 400, "Editorial"],
+  ["cinzel", "Cinzel", 600, "Romana"],
+  ["mono", "JetBrains Mono", 500, "Mono"], ["spacemono", "Space Mono", 700, "Máquina"],
+  ["orbitron", "Orbitron", 700, "Futurista"], ["silkscreen", "Silkscreen", 400, "Píxel", 1.2],
+  ["manuscrita", "Caveat", 600, "Manuscrita", 1.08], ["pacifico", "Pacifico", 400, "Cursiva", 1.32],
+  ["marker", "Permanent Marker", 400, "Plumón", 1.2],
+];
 const DEFAULT_CUSTOM = ["#1b1f3b", "#53489a", "#e85d75", "#f6a96c", "#f8e1b8", "#fdf6ec"];
 
 // Values measured from the original wallpaper (1080 px wide): cell 20.12, hole radius 3.9.
@@ -155,7 +171,7 @@ const DESIGN_PARAMS = {
   liquido: [["contrast", "Contraste de las vetas", "Vein contrast"]],
   papel: [["wave", "Ondulación", "Waviness"], ["shadow", "Sombra", "Shadow"]],
   memphis: [["density", "Densidad", "Density"], ["size", "Tamaño de las figuras", "Shape size"], ["weight", "Grosor del trazo", "Stroke weight"]],
-  curvas: [["density", "Densidad de líneas", "Line density"], ["terrain", "Escala del terreno", "Terrain scale"], ["weight", "Grosor de línea", "Line weight"]],
+  curvas: [["density", "Densidad de líneas", "Line density"], ["terrain", "Escala del terreno", "Terrain scale"], ["weight", "Grosor de línea", "Line weight"], ["contrast", "Contraste de línea", "Line contrast"]],
   textil: [["motif", "Tamaño del motivo", "Motif size"], ["dot", "Tamaño del punto", "Dot size"], ["wear", "Desgaste", "Wear"]],
   pinceladas: [["brush", "Tamaño del pincel", "Brush size"], ["texture", "Textura de la pintura", "Paint texture"], ["curl", "Curvatura", "Curl"], ["canvas", "Trama del lienzo", "Canvas weave"]],
   malla: [["blur", "Difuminado", "Blending"], ["warp", "Ondulación", "Warp"]],

@@ -66,6 +66,107 @@ function camera(st, W, H) {
 // Material shapes that can be moved; grid shapes keep whole tiles in place.
 const PAN_SHAPES = ["pastillas", "eclipses", "oleaje", "cubos", "trama"];
 
+// ---------- text on the wallpaper ----------
+// A few lines in one of TEXT_FONTS, laid out in screen px (it stays put when the design is moved).
+// With the plate on, a flat block of the ground colour sits behind it: Material grid shapes give
+// up whole tiles for it (renderMaterial), every other design gets a rounded plate.
+const hasText = (st) => typeof st.text === "string" && st.text.trim() !== "";
+const textFont = (st) => TEXT_FONTS.find(([id]) => id === st.textFont) || TEXT_FONTS[0];
+const textPlateOn = (st) => (typeof st.textBox === "boolean" ? st.textBox : st.style === "material");
+function textLayout(st, W, H) {
+  const [, fam, wt, , lhEm] = textFont(st), short = Math.min(W, H);
+  const size = short * (0.035 + 0.165 * (st.textSize ?? 45) / 100);
+  const lines = st.text.replace(/\r/g, "").split("\n").slice(0, 4).map((l) => (st.textUpper ? l.toLocaleUpperCase() : l).slice(0, 60));
+  const font = `${wt} ${size}px "${fam}", sans-serif`, ls = size * (((st.textTrack ?? 20) / 100) * 0.5 - 0.1); // 20 → no tracking
+  const m = textLayout.ctx || (textLayout.ctx = document.createElement("canvas").getContext("2d"));
+  m.font = font;
+  const widthOf = (t) => (ls ? Array.from(t).reduce((w, ch) => w + m.measureText(ch).width + ls, -ls) : m.measureText(t).width);
+  const widths = lines.map(widthOf), tw = Math.max(1, ...widths);
+  const cap = m.measureText("H").actualBoundingBoxAscent || size * 0.7, lh = size * (lhEm || 1.16);
+  const th = lh * (lines.length - 1) + cap, margin = short * 0.08, align = st.textAlign || "center";
+  const cx = align === "left" ? margin + tw / 2 : align === "right" ? W - margin - tw / 2 : W / 2;
+  const cy = H * (0.08 + 0.84 * (st.textY ?? 50) / 100), pad = size * 0.55;
+  const plate = { x: cx - tw / 2 - pad, y: cy - th / 2 - pad, w: tw + 2 * pad, h: th + 2 * pad, r: Math.min(pad, size * 0.45) };
+  return { lines, widths, font, size, ls, lh, cap, tw, th, cx, cy, align, plate };
+}
+const roundRect = (ctx, x, y, w, h, r) => {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+};
+// ground: the colour of the plate (the design's own ground); light / dark: the palette's extremes,
+// which tint the automatic ink so it belongs to the palette.
+function drawText(ctx, st, view, L, ground, light, dark) {
+  const k = view.k ?? 1, rgb = (c, a = 1) => `rgba(${c.map((v) => Math.round(v)).join(",")},${a})`;
+  const plate = textPlateOn(st), lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  // Automatic ink: whichever end of the palette reads against what is behind the text.
+  const onLight = plate ? lum(ground) > 140 : st.theme === "light";
+  const ink = st.textColorAuto === false && /^#[0-9a-f]{6}$/i.test(st.textColor || "") ? hexToRgb(st.textColor)
+    : onLight ? mix(dark, [0, 0, 0], 0.35) : mix(light, [255, 255, 255], 0.65);
+  ctx.save(); ctx.setTransform(k, 0, 0, k, -(view.ox ?? 0) * k, -(view.oy ?? 0) * k);
+  ctx.globalAlpha = 1; ctx.filter = "none"; ctx.globalCompositeOperation = "source-over";
+  if (plate) { ctx.fillStyle = rgb(ground); roundRect(ctx, L.plate.x, L.plate.y, L.plate.w, L.plate.h, L.plate.r); ctx.fill(); }
+  else { ctx.shadowColor = rgb(ground, 0.55); ctx.shadowBlur = L.size * 0.35 * k; } // keeps text readable on a busy ground
+  ctx.font = L.font; ctx.fillStyle = rgb(ink); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  L.lines.forEach((line, i) => {
+    const y = L.cy - L.th / 2 + L.cap + i * L.lh, w = L.widths[i];
+    let x = L.align === "left" ? L.cx - L.tw / 2 : L.align === "right" ? L.cx + L.tw / 2 - w : L.cx - w / 2;
+    if (!L.ls) ctx.fillText(line, x, y);
+    else for (const ch of line) { ctx.fillText(ch, x, y); x += ctx.measureText(ch).width + L.ls; }
+  });
+  ctx.restore();
+}
+
+// "Round" plate edge (Material): every shape is cut by the plate, then the corners the cut leaves
+// are rounded off, so bands and pieces end in rounded tips against the plate. It works on the
+// pixels near the plate: a morphological opening (erode, then dilate, by a disc of radius r) of
+// the non-ground pixels, with exact distance transforms, applied only within reach of the plate.
+function edt(f, w, h) { // squared Euclidean distance transform in place (Felzenszwalb–Huttenlocher)
+  const n = Math.max(w, h), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1), g = new Float64Array(n);
+  const pass = (len, get, set) => {
+    for (let q = 0; q < len; q++) g[q] = get(q);
+    let k = 0; v[0] = 0; z[0] = -Infinity; z[1] = Infinity;
+    for (let q = 1; q < len; q++) {
+      let s; do { const p = v[k]; s = ((g[q] + q * q) - (g[p] + p * p)) / (2 * q - 2 * p); } while (s <= z[k] && --k >= 0);
+      k++; v[k] = q; z[k] = s; z[k + 1] = Infinity;
+    }
+    k = 0; for (let q = 0; q < len; q++) { while (z[k + 1] < q) k++; const p = v[k]; d[q] = (q - p) * (q - p) + g[p]; }
+    for (let q = 0; q < len; q++) set(q, d[q]);
+  };
+  for (let x = 0; x < w; x++) pass(h, (y) => f[y * w + x], (y, val) => { f[y * w + x] = val; });
+  for (let y = 0; y < h; y++) pass(w, (x) => f[y * w + x], (x, val) => { f[y * w + x] = val; });
+}
+function roundAtPlate(ctx, canvas, view, P, ground, r) {
+  const k = view.k ?? 1, ox = view.ox ?? 0, oy = view.oy ?? 0;
+  const x0 = (P.x - ox) * k, y0 = (P.y - oy) * k, x1 = (P.x + P.w - ox) * k, y1 = (P.y + P.h - oy) * k;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.filter = "none";
+  ctx.fillStyle = `rgb(${ground.map(Math.round).join(",")})`; roundRect(ctx, x0, y0, x1 - x0, y1 - y0, P.r * k); ctx.fill(); ctx.restore();
+  if (r < 1.5) return;
+  const m = Math.ceil(3 * r + 2), X0 = Math.max(0, Math.floor(x0 - m)), Y0 = Math.max(0, Math.floor(y0 - m));
+  const X1 = Math.min(canvas.width, Math.ceil(x1 + m)), Y1 = Math.min(canvas.height, Math.ceil(y1 + m)), w = X1 - X0, h = Y1 - Y0;
+  if (w <= 0 || h <= 0) return;
+  const img = ctx.getImageData(X0, Y0, w, h), px = img.data, N = w * h, INF = 1e20;
+  const [gr, gg, gb] = ground, shape = new Uint8Array(N), toBg = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    const o = i * 4, on = Math.abs(px[o] - gr) + Math.abs(px[o + 1] - gg) + Math.abs(px[o + 2] - gb) > 30;
+    shape[i] = on ? 1 : 0; toBg[i] = on ? INF : 0;
+  }
+  edt(toBg, w, h); // squared distance to the ground
+  const core = new Float64Array(N), r2 = r * r;
+  for (let i = 0; i < N; i++) core[i] = toBg[i] >= r2 ? 0 : INF; // eroded shapes
+  edt(core, w, h); // squared distance to the eroded shapes
+  const reach = 1.6 * r;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (!shape[i]) continue;
+    const X = X0 + x + 0.5, Y = Y0 + y + 0.5, dx = Math.max(x0 - X, 0, X - x1), dy = Math.max(y0 - Y, 0, Y - y1);
+    if (dx * dx + dy * dy > reach * reach) continue; // only the corners the plate made
+    const a = Math.max(0, Math.min(1, r - Math.sqrt(core[i]) + 0.5));
+    if (a >= 1) continue;
+    const o = i * 4; px[o] = gr + (px[o] - gr) * a; px[o + 1] = gg + (px[o + 1] - gg) * a; px[o + 2] = gb + (px[o + 2] - gb) * a;
+  }
+  ctx.putImageData(img, X0, Y0);
+}
+
 function render(canvas, st, view) {
   if (st.style === "material") return renderMaterial(canvas, st, view);
   if (st.style === "abstract" || st.style === "gradient") return renderArt(canvas, st, view);
@@ -106,6 +207,7 @@ function render(canvas, st, view) {
   ctx.restore();
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (hasText(st)) drawText(ctx, st, view, textLayout(st, W, H), pal.mid, mix(pal.top, pal.dot, 0.15), pal.dot);
   addGrain(ctx, canvas.width, canvas.height, st.grain, view.grainScale ?? 1);
 }
 
@@ -421,6 +523,27 @@ function renderMaterial(canvas, st, view) {
   const rng = mulberry32(st.seed * 9973 + 17);
   const inks = N > 2 ? cols.slice(1) : cols;
   const cellRng = (i, j) => mulberry32(st.seed * 131 + i * 7919 + j * 104729);
+  // Text: shapes laid out tile by tile leave out the whole tiles the plate touches, so the plate is
+  // a block of the grid and no tile is cut; free shapes stop at a rounded plate (drawn at the end).
+  const TL = hasText(st) ? textLayout(st, W, H) : null;
+  const TILE_SHAPES = ["truchet", "dianas", "tejido", "colcha", "abanicos", "petalos", "azulejo"];
+  const tiled = !!TL && textPlateOn(st) && (TILE_SHAPES.includes(st.shape) || !SHAPES.some(([id]) => id === st.shape) || st.shape === "bauhaus");
+  let skip = null;
+  if (tiled) {
+    const p = TL.plate, cl = (v, n) => Math.max(0, Math.min(n - 1, v));
+    const i0 = cl(Math.floor((p.x - offX) / gx), nx), i1 = cl(Math.floor((p.x + p.w - offX) / gx), nx);
+    const j0 = cl(Math.floor((p.y - band - offY) / gy), ny), j1 = cl(Math.floor((p.y + p.h - band - offY) / gy), ny);
+    skip = (i, j) => i >= i0 && i <= i1 && j >= j0 && j <= j1;
+    const bx = offX + i0 * gx, by = band + offY + j0 * gy, bw = (i1 - i0 + 1) * gx, bh = (j1 - j0 + 1) * gy;
+    TL.plate = { x: bx, y: by, w: bw, h: bh, r: 0 }; TL.cy = by + bh / 2; // the text sits in the middle of its block
+    if (TL.align === "center") TL.cx = bx + bw / 2;
+  }
+  // Free shapes made of separate pieces (pills, blocks, discs, cubes) leave out every piece that
+  // touches the plate, so what remains ends on its own rounded edges instead of being cut.
+  const roundEdge = !!TL && textPlateOn(st) && st.textEdge === "round";
+  const ko = TL && !tiled && textPlateOn(st) && !roundEdge ? { x0: TL.plate.x + cx, y0: TL.plate.y + cy, x1: TL.plate.x + TL.plate.w + cx, y1: TL.plate.y + TL.plate.h + cy } : null;
+  const clearRect = (x, y, w, h) => !ko || x + w <= ko.x0 || x >= ko.x1 || y + h <= ko.y0 || y >= ko.y1;
+  const clearDisc = (x, y, r) => { if (!ko) return true; const dx = Math.max(ko.x0 - x, 0, x - ko.x1), dy = Math.max(ko.y0 - y, 0, y - ko.y1); return dx * dx + dy * dy >= r * r; };
   const pick = (r, not) => { let c, t = 0; do { c = inks[Math.floor(r() * inks.length)]; } while (c === not && ++t < 8); return c; };
   const rrect = (x, y, w, h, r) => {
     r = Math.max(0, Math.min(r, w / 2, h / 2));
@@ -436,6 +559,7 @@ function renderMaterial(canvas, st, view) {
       const yc = Math.max(y0, top); // the band row is clipped at the top edge, drawn full size
       if (y1 <= 0 || yc >= ch || y1 <= yc) continue;
       for (let i = 0; i < nx; i++) {
+        if (skip && skip(i, j)) continue;
         const x0 = Math.round((offX + i * gx - ox) * k), x1 = Math.round((offX + (i + 1) * gx - ox) * k);
         if (x1 <= 0 || x0 >= cw || x1 <= x0) continue;
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -459,6 +583,39 @@ function renderMaterial(canvas, st, view) {
       ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(-Math.PI / 6);
       // The screen's centre in the lanes' rotated frame (it moves when the design is dragged).
       const uc = cx * Math.cos(Math.PI / 6) - cy * 0.5, vc = cx * 0.5 + cy * Math.cos(Math.PI / 6);
+      const C6 = Math.cos(Math.PI / 6);
+      // "Round" plate edge: the plate as a polygon in the lanes' frame; a capsule that crosses it
+      // is split into shorter capsules that stop a little before it, each with its own round end.
+      let platePoly = null;
+      if (roundEdge && TL) {
+        const P = TL.plate, toLane = (X, Y) => { const dx = X - W / 2, dy = Y - H / 2; return [C6 * dx - 0.5 * dy, 0.5 * dx + C6 * dy]; };
+        platePoly = [[P.x + cx, P.y + cy], [P.x + P.w + cx, P.y + cy], [P.x + P.w + cx, P.y + P.h + cy], [P.x + cx, P.y + P.h + cy]].map(([X, Y]) => toLane(X, Y));
+      }
+      const laneSpan = (y) => { // u-range the plate takes in the strip y..y+h, or null
+        let lo = Infinity, hi = -Infinity;
+        const take = (u) => { lo = Math.min(lo, u); hi = Math.max(hi, u); };
+        for (let q = 0; q < 4; q++) {
+          const [u0, v0] = platePoly[q], [u1, v1] = platePoly[(q + 1) % 4];
+          if (v0 >= y && v0 <= y + h) take(u0);
+          for (const vv of [y, y + h]) if ((v0 - vv) * (v1 - vv) < 0) take(u0 + (u1 - u0) * (vv - v0) / (v1 - v0));
+        }
+        return lo <= hi ? [lo, hi] : null;
+      };
+      const capsule = (x, y, len, c) => {
+        const span = platePoly && laneSpan(y), gp = h * 0.3;
+        const parts = !span || x + len <= span[0] - gp || x >= span[1] + gp ? [[x, x + len]]
+          : [[x, Math.min(x + len, span[0] - gp)], [Math.max(x, span[1] + gp), x + len]];
+        ctx.fillStyle = css(c);
+        for (const [a, b] of parts) if (b - a >= h * 0.999) { ctx.beginPath(); rrect(a, y, b - a, h, h / 2); ctx.fill(); }
+      };
+      const pillClear = (x, y, len) => { // the capsule's spine, back in design coordinates, against the plate
+        if (!ko) return true;
+        for (let t = h / 2; t <= len - h / 2 + 1e-6; t += h / 3) {
+          const px = x + t, py = y + h / 2;
+          if (!clearDisc(W / 2 + px * C6 + py * 0.5, H / 2 - px * 0.5 + py * C6, h / 2)) return false;
+        }
+        return true;
+      };
       for (let lane = Math.floor(vc / (h + gap)); ; lane++) {
         const y = -D / 2 - h + lane * (h + gap);
         if (y >= vc + D / 2 + h) break;
@@ -467,15 +624,14 @@ function renderMaterial(canvas, st, view) {
         let x = x0;
         while (x < uc + D / 2 + h) {
           const len = h * (1.5 + r() * 6), c = pick(r);
-          if (x + len > uc - D / 2 - h) { ctx.beginPath(); rrect(x, y, len, h, h / 2); ctx.fillStyle = css(c); ctx.fill(); }
+          if (x + len > uc - D / 2 - h && pillClear(x, y, len)) capsule(x, y, len, c);
           x += len + gap;
         }
         if (uc - D / 2 - h < x0) { // dragged right: the lane continues to the left with its own sequence
           const rl = mulberry32(st.seed * 977 + lane * 15485863 + 0x5bd1e995);
           for (let e = x0 - gap; e > uc - D / 2 - h;) {
-            const len = h * (1.5 + rl() * 6);
-            ctx.beginPath(); rrect(e - len, y, len, h, h / 2);
-            ctx.fillStyle = css(pick(rl)); ctx.fill();
+            const len = h * (1.5 + rl() * 6), c = pick(rl);
+            if (pillClear(e - len, y, len)) capsule(e - len, y, len, c);
             e -= len + gap;
           }
         }
@@ -488,6 +644,7 @@ function renderMaterial(canvas, st, view) {
       const gap = g * 0.1, minS = g * 0.85;
       const block = (x, y, w, h) => {
         const c = pick(rng);
+        if (!clearRect(x + gap / 2, y + gap / 2, w - gap, h - gap)) { if (rng() < 0.5) pick(rng, c); return; } // same draws as a drawn block: the rest of the board stays put
         ctx.beginPath(); rrect(x + gap / 2, y + gap / 2, w - gap, h - gap, g * 0.22); ctx.fillStyle = css(c); ctx.fill();
         const m = rng();
         if (m < 0.5) {
@@ -519,12 +676,33 @@ function renderMaterial(canvas, st, view) {
     }
     case "truchet": {
       // Truchet tiles: quarter-circle bands that join into meandering paths.
-      ctx.lineWidth = g * 0.26; ctx.lineCap = "butt";
-      eachCell((x, y, r) => {
+      const lw = g * 0.26; ctx.lineWidth = lw; ctx.lineCap = "butt";
+      // With the plate's "round" edge, a band that runs into the plate stops short and ends in a
+      // round tip that just touches it (the tile next to the plate block knows which side it is on).
+      const da = roundEdge ? lw / g : 0;
+      eachCell((x, y, r, i, j) => {
+        const flip = r() < 0.5, c = pick(r); // same draw order as before: existing designs keep their look
+        const edge = (side) => da > 0 && skip && (side === "t" ? skip(i, j - 1) : side === "b" ? skip(i, j + 1) : side === "l" ? skip(i - 1, j) : skip(i + 1, j));
+        // Each arc: centre, start/end angle and the tile side each end sits on.
+        const arcs = flip ? [[x, y, 0, Math.PI / 2, "t", "l"], [x + g, y + g, Math.PI, Math.PI * 1.5, "b", "r"]]
+          : [[x + g, y, Math.PI / 2, Math.PI, "r", "t"], [x, y + g, Math.PI * 1.5, TAU, "l", "b"]];
+        ctx.strokeStyle = ctx.fillStyle = css(c);
+        if (!arcs.some(([, , , , s0, s1]) => edge(s0) || edge(s1))) { // untouched tile: exactly the original drawing
+          ctx.beginPath();
+          if (flip) { ctx.moveTo(x + g / 2, y); ctx.arc(x, y, g / 2, 0, Math.PI / 2); ctx.moveTo(x + g / 2, y + g); ctx.arc(x + g, y + g, g / 2, Math.PI, Math.PI * 1.5); }
+          else { ctx.moveTo(x + g, y + g / 2); ctx.arc(x + g, y, g / 2, Math.PI / 2, Math.PI); ctx.moveTo(x, y + g / 2); ctx.arc(x, y + g, g / 2, Math.PI * 1.5, TAU); }
+          ctx.stroke(); return;
+        }
+        const tips = [];
         ctx.beginPath();
-        if (r() < 0.5) { ctx.moveTo(x + g / 2, y); ctx.arc(x, y, g / 2, 0, Math.PI / 2); ctx.moveTo(x + g / 2, y + g); ctx.arc(x + g, y + g, g / 2, Math.PI, Math.PI * 1.5); }
-        else { ctx.moveTo(x + g, y + g / 2); ctx.arc(x + g, y, g / 2, Math.PI / 2, Math.PI); ctx.moveTo(x, y + g / 2); ctx.arc(x, y + g, g / 2, Math.PI * 1.5, TAU); }
-        ctx.strokeStyle = css(pick(r)); ctx.stroke();
+        for (const [ax, ay, a0, a1, s0, s1] of arcs) {
+          const b0 = a0 + (edge(s0) ? da : 0), b1 = a1 - (edge(s1) ? da : 0);
+          ctx.moveTo(ax + Math.cos(b0) * g / 2, ay + Math.sin(b0) * g / 2); ctx.arc(ax, ay, g / 2, b0, b1);
+          if (b0 !== a0) tips.push([ax, ay, b0]);
+          if (b1 !== a1) tips.push([ax, ay, b1]);
+        }
+        ctx.stroke();
+        for (const [ax, ay, a] of tips) { ctx.beginPath(); ctx.arc(ax + Math.cos(a) * g / 2, ay + Math.sin(a) * g / 2, lw / 2, 0, TAU); ctx.fill(); }
       });
       break;
     }
@@ -651,8 +829,9 @@ function renderMaterial(canvas, st, view) {
         const qLo = Math.floor((cx - R - x0 - sh) / dx), qHi = Math.ceil((cx + W + R - x0 - sh) / dx);
         for (let q = qLo; q <= qHi; q++) {
           const x = x0 + sh + q * dx;
+          if (!clearDisc(x, y, R)) continue;
           disc(x, y); ctx.fillStyle = css(q % 2 ? b : a); ctx.fill();
-          if (q > qLo) { ctx.save(); disc(x, y); ctx.clip(); disc(x - dx, y); ctx.fillStyle = css(lc); ctx.fill(); ctx.restore(); }
+          if (q > qLo && clearDisc(x - dx, y, R)) { ctx.save(); disc(x, y); ctx.clip(); disc(x - dx, y); ctx.fillStyle = css(lc); ctx.fill(); ctx.restore(); }
         }
       }
       break;
@@ -907,6 +1086,7 @@ function renderMaterial(canvas, st, view) {
         for (let col = Math.floor((cx - w) / w); col * w < cx + W + w; col++) {
           const r = mulberry32((st.seed * 271) ^ Math.imul(row, 0x9e3779b1) ^ Math.imul(col, 0x85ebca6b)); // decorrelated per cube
           const cx = col * w + (row & 1 ? c30 : 0), cy = row * hs;
+          if (!clearRect(cx - c30, cy - a, w, 2 * a)) continue;
           let f = tone;
           if (rank.length >= 3 && r() < 0.16) { const s0 = Math.floor(r() * (rank.length - 2)); f = [rank[s0 + 2], rank[s0 + 1], rank[s0]]; }
           // Faces overlap their neighbours by half a pixel's worth so no seam shows.
@@ -992,6 +1172,11 @@ function renderMaterial(canvas, st, view) {
       for (let i = 0; i <= 8; i++) { const t = i / 8, a = 1 - t * t * (3 - 2 * t); gr.addColorStop(t, rgba(c, a.toFixed(3))); }
       ctx.fillStyle = gr; ctx.fillRect(0, Math.max(0, y), canvas.width, len + 1);
     }
+  }
+  if (TL) {
+    if (roundEdge && st.shape !== "truchet" && st.shape !== "pastillas") roundAtPlate(ctx, canvas, view, TL.plate, cols[0], 0.8 * S * k);
+    const byL = cols.slice().sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]));
+    drawText(ctx, st, view, TL, cols[0], byL[byL.length - 1], byL[0]);
   }
   addGrain(ctx, canvas.width, canvas.height, st.grain, view.grainScale ?? 1);
 }
