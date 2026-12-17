@@ -126,7 +126,9 @@ const PALETTES = [
   ["mono", "Monocromo", null],
   ["custom", "Personalizada", null],
 ];
-const STYLES = [["pattern", "Patrón"], ["material", "Material"], ["abstract", "Abstracto"], ["gradient", "Degradado"]];
+const STYLES = [["pattern", "Patrón"], ["material", "Material"], ["abstract", "Abstracto"], ["gradient", "Degradado"], ["type", "Tipografía"]];
+// Typographic compositions (js/type.js): the text of the Text tab is the design.
+const TYPES = [["bloque", "Bloque"], ["eco", "Eco"], ["cascada", "Cascada"], ["franjas", "Franjas"], ["circulo", "Círculo"], ["cinta", "Cinta"]];
 const ABSTRACTS = [
   ["liquido", "Líquido"], ["papel", "Papel"],
   ["memphis", "Memphis"], ["topografia", "Topográfico"], ["curvas", "Curvas"], ["textil", "Textil"], ["pinceladas", "Pinceladas"],
@@ -137,7 +139,7 @@ const GRADIENTS = [
   ["granulado", "Granulado"], ["halo", "Halo"], ["holografico", "Holográfico"], ["campos", "Campos"], ["mercurio", "Mercurio"],
   ["alba", "Alba"], ["haz", "Haz"], ["eco", "Eco"], ["filo", "Filo"], ["puntos", "Puntos"],
 ];
-const DESIGNS = { material: SHAPES, abstract: ABSTRACTS, gradient: GRADIENTS };
+const DESIGNS = { material: SHAPES, abstract: ABSTRACTS, gradient: GRADIENTS, type: TYPES };
 // Fonts for the text on a wallpaper: [id, CSS family, weight, Spanish name, line height (em)].
 // Loaded from Google Fonts (index.html); the canvas waits for each one (document.fonts.load)
 // before drawing it. Grouped as the chips show them: grotesques, poster, serifs, technical, hand.
@@ -171,6 +173,7 @@ const DESIGN_PARAMS = {
   liquido: [["contrast", "Contraste de las vetas", "Vein contrast"]],
   papel: [["wave", "Ondulación", "Waviness"], ["shadow", "Sombra", "Shadow"]],
   memphis: [["density", "Densidad", "Density"], ["size", "Tamaño de las figuras", "Shape size"], ["weight", "Grosor del trazo", "Stroke weight"]],
+  bloque: [["dyn", "Letras dinámicas", "Dynamic letters"]], cascada: [["dyn", "Letras dinámicas", "Dynamic letters"]],
   curvas: [["density", "Densidad de líneas", "Line density"], ["terrain", "Escala del terreno", "Terrain scale"], ["weight", "Grosor de línea", "Line weight"], ["contrast", "Contraste de línea", "Line contrast"]],
   textil: [["motif", "Tamaño del motivo", "Motif size"], ["dot", "Tamaño del punto", "Dot size"], ["wear", "Desgaste", "Wear"]],
   pinceladas: [["brush", "Tamaño del pincel", "Brush size"], ["texture", "Textura de la pintura", "Paint texture"], ["curl", "Curvatura", "Curl"], ["canvas", "Trama del lienzo", "Canvas weave"]],

@@ -4,7 +4,7 @@
 
   // Everything that defines a design (shared by favourites and links).
   const DESIGN_KEYS = ["tiles", "style", "theme", "base", "bottomAuto", "bottom", "dotAuto", "dot", "pattern", "shape", "abstract",
-    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "topoChaos", "fluid", "solidRows", "solidAuto", "solidColor", "solidFade", "solidGrad", "panX", "panY", "gpts", "gmode", "gsoft", "gwarp", "gsteps", "granAmt", "granSize", "dp", "text", "textFont", "textSize", "textY", "textTrack", "textAlign", "textUpper", "textBox", "textColorAuto", "textColor", "textEdge"];
+    "gradient", "palette", "layers", "seed", "custom", "size", "dotSize", "contrast", "grad", "grain", "soft", "relief", "menubar", "menuPx", "tilesCut", "topoWidth", "topoLines", "topoShade", "topoChaos", "fluid", "solidRows", "solidAuto", "solidColor", "solidFade", "solidGrad", "panX", "panY", "gpts", "gmode", "gsoft", "gwarp", "gsteps", "granAmt", "granSize", "dp", "text", "textFont", "textSize", "textY", "textTrack", "textAlign", "textUpper", "textBox", "textColorAuto", "textColor", "textEdge", "typo"];
 
   // Designs saved before drag-to-move existed carry no offset: they open unmoved.
   // Text came later too: designs without it open with none (thumbnails never show it either).
@@ -13,7 +13,7 @@
   // ---------- state ----------
   let state = Object.assign({
     preset: "auto", rotated: false, cw: 1320, ch: 2868, view: "full", tab: "design", mock: false,
-    style: "pattern", shape: "bauhaus", abstract: "liquido", gradient: "malla",
+    style: "pattern", shape: "bauhaus", abstract: "liquido", gradient: "malla", typo: "bloque",
     palette: "costa", lastPalette: "costa", layers: 10, seed: 7, custom: DEFAULT_CUSTOM.slice(), menubar: false,
     topoWidth: 40, topoLines: 50, topoShade: 70, topoChaos: 40, fluid: 50, solidRows: 0, solidAuto: true, solidColor: "#1b1f3b", solidFade: false, solidGrad: false,
     gpts: null, gmode: "suave", gsoft: 50, gwarp: 0, gsteps: 0, granAmt: 50, granSize: 0, dp: {},
@@ -49,6 +49,7 @@
     if (!has(SHAPES, state.shape)) state.shape = "bauhaus";
     if (!has(ABSTRACTS, state.abstract)) state.abstract = "liquido";
     if (!has(GRADIENTS, state.gradient)) state.gradient = "malla";
+    if (!has(TYPES, state.typo)) state.typo = "bloque";
     if (!has(PALETTES, state.palette)) state.palette = "costa";
     if (!Array.isArray(state.custom) || state.custom.length < 2 || !state.custom.every((c) => /^#[0-9a-f]{6}$/i.test(c))) state.custom = DEFAULT_CUSTOM.slice();
     state.layers = Math.max(3, Math.min(10, +state.layers || 6));
@@ -130,7 +131,7 @@
   }
 
   const designState = (st = state) => JSON.parse(JSON.stringify(Object.fromEntries(DESIGN_KEYS.map((k) => [k, st[k]])))); // a copy: points and colours are arrays
-  const currentDesign = () => state.style === "material" ? state.shape : state.style === "abstract" ? state.abstract : state.style === "gradient" ? state.gradient : state.pattern;
+  const currentDesign = () => state.style === "material" ? state.shape : state.style === "abstract" ? state.abstract : state.style === "gradient" ? state.gradient : state.style === "type" ? state.typo : state.pattern;
   const paletteLength = (id) => { const p = PALETTES.find(([x]) => x === id); return id === "custom" ? state.custom.length : p && p[2] ? p[2].length : 7; };
 
   // ---------- screen ----------
@@ -162,7 +163,7 @@
   // (a quarter of the pixels) and sharpens again once the input settles.
   let lowRes = false, settleTimer = 0;
   const previewDpr = () => {
-    const full = Math.min(window.devicePixelRatio || 1, state.style === "pattern" ? 2 : 1.25);
+    const full = Math.min(window.devicePixelRatio || 1, state.style === "pattern" || state.style === "type" ? 2 : 1.25);
     return lowRes ? Math.max(0.5, full * 0.5) : full;
   };
 
@@ -231,13 +232,14 @@
   // The canvas only draws a web font once it has loaded: ask for it, draw now with the fallback and
   // again when it arrives. Exports wait for it (fontReady).
   const loadedFonts = new Set();
+  const drawsText = (st) => hasText(st) || st.style === "type";
   const fontReady = (st = state) => {
-    if (!hasText(st)) return Promise.resolve();
+    if (!drawsText(st)) return Promise.resolve();
     const [, fam, wt] = textFont(st);
-    return document.fonts.load(`${wt} 40px "${fam}"`, st.text).catch(() => {});
+    return document.fonts.load(`${wt} 40px "${fam}"`, (st.text || "") + "ABCDEFGHIJKLMNOPQRSTUVWXYZ'·•—").catch(() => {});
   };
   function needFont() {
-    if (!hasText(state)) return;
+    if (!drawsText(state)) return;
     const key = textFont(state)[0] + "|" + state.text;
     if (loadedFonts.has(key)) return;
     loadedFonts.add(key);
@@ -277,7 +279,7 @@
       document.querySelectorAll("#patterns canvas").forEach((cv) => jobs.push(() =>
         render(cv, Object.assign({}, st, { pattern: cv.dataset.id }), { W: 1080, H: 1080, k: cv.width / 130, ox: 400, oy: 400, grainScale: 0.4 })));
     } else {
-      const key = { material: "shape", abstract: "abstract", gradient: "gradient" }[state.style], st = Object.assign({}, state, UNMOVED);
+      const key = { material: "shape", abstract: "abstract", gradient: "gradient", type: "typo" }[state.style], st = Object.assign({}, state, UNMOVED);
       document.querySelectorAll(`#grid-${state.style} canvas`).forEach((cv) => jobs.push(() =>
         render(cv, Object.assign({}, st, { [key]: cv.dataset.id }), { W: 1080, H: 1080, k: cv.width / 1080, grainScale: 0.4 })));
     }
@@ -298,6 +300,7 @@
       material: { style: "material", shape: state.shape, palette: pal },
       abstract: { style: "abstract", abstract: state.abstract, palette: pal },
       gradient: { style: "gradient", gradient: state.gradient, palette: pal },
+      type: { style: "type", typo: state.typo, palette: pal },
     };
     document.querySelectorAll("#styles canvas").forEach((cv) => {
       const zoom = cv.dataset.id === "pattern" ? { k: cv.width / 150, ox: 400, oy: 400 } : { k: cv.width / 1080 };
@@ -307,7 +310,7 @@
 
   // Drag in detail view looks around the wallpaper at 1:1. Drag in the full view moves the design
   // itself (except grid shapes, whose whole tiles stay put): the saved wallpaper is what's shown.
-  const canMove = () => !isGrid() && !(state.style === "gradient" && state.gradient === "puntos");
+  const canMove = () => !isGrid() && state.style !== "type" && !(state.style === "gradient" && state.gradient === "puntos");
   const isMoved = () => canMove() && (state.panX !== 0 || state.panY !== 0);
   function syncMove() {
     device.classList.toggle("can-move", state.view !== "detail" && canMove());
@@ -479,6 +482,7 @@
     PATTERNS.forEach(([id, name]) => tile($("patterns"), "pat", "pattern", id, name, 168, 168, () => { state.pattern = id; syncInputs(); draw(false); }));
     SHAPES.forEach(([id, name]) => tile($("grid-material"), "pat", "shape", id, name, 168, 168, () => { state.shape = id; syncScale(); draw(false); drawStyleCards(); }));
     ABSTRACTS.forEach(([id, name]) => tile($("grid-abstract"), "pat", "abstract", id, name, 168, 168, () => { state.abstract = id; syncInputs(); draw(false); drawStyleCards(); }));
+    TYPES.forEach(([id, name]) => tile($("grid-type"), "pat", "typo", id, name, 168, 168, () => { state.typo = id; syncInputs(); draw(false); drawStyleCards(); }));
     GRADIENTS.forEach(([id, name]) => tile($("grid-gradient"), "pat", "gradient", id, name, 168, 168, () => { state.gradient = id; syncPoints(); draw(false); drawStyleCards(); }));
 
     const sw = $("swatches");
@@ -636,7 +640,8 @@
     const ac = $("align" + state.textAlign[0].toUpperCase() + state.textAlign.slice(1)); if (ac) ac.checked = true;
     $("textUpper").checked = state.textUpper; $("textBox").checked = textPlateOn(state);
     $("edgeSkip").checked = state.textEdge !== "round"; $("edgeRound").checked = state.textEdge === "round";
-    if (!textPlateOn(state)) { $("textEdgeRow").hidden = true; $("textBoxHint").hidden = true; }
+    if (!textPlateOn(state) || state.style === "type") { $("textEdgeRow").hidden = true; $("textBoxHint").hidden = true; }
+    $("textBoxRow").hidden = state.style === "type";
     $("textBoxHint").textContent = state.textEdge === "round" ? t("edgeRound") : t("edgeSkip");
     $("textColorAuto").checked = state.textColorAuto; $("textColor").disabled = state.textColorAuto; $("textColor").value = state.textColor;
     $("shareLabel").textContent = canShareFiles ? t("shareBtn") : t("copyBtn");
@@ -819,11 +824,11 @@
   function randomize() {
     checkpoint();
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
-    const style = pick(["pattern", "material", "material", "abstract", "abstract", "gradient", "gradient"]);
+    const style = pick(["pattern", "material", "material", "abstract", "abstract", "gradient", "gradient", "type"]);
     const pal = pick(PALETTES.filter(([id]) => id !== "custom"))[0];
     Object.assign(state, {
       style, theme: Math.random() < 0.75 ? "dark" : "light", seed: Math.floor(Math.random() * 100000),
-      base: pick(SWATCHES)[1], pattern: pick(PATTERNS)[0], shape: pick(SHAPES)[0], abstract: pick(ABSTRACTS)[0], gradient: pick(GRADIENTS)[0],
+      base: pick(SWATCHES)[1], pattern: pick(PATTERNS)[0], shape: pick(SHAPES)[0], abstract: pick(ABSTRACTS)[0], gradient: pick(GRADIENTS)[0], typo: pick(TYPES)[0],
       palette: pal, layers: Math.min(10, paletteLength(pal)), bottomAuto: true, dotAuto: true, tiles: 0, tilesCut: false,
       size: style === "pattern" ? Math.round(14 + Math.random() * 26) : Math.round(15 + Math.random() * 15),
       dotSize: Math.round(25 + Math.random() * 30), contrast: Math.round(60 + Math.random() * 40),
