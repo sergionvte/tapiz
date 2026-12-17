@@ -168,6 +168,7 @@ function roundAtPlate(ctx, canvas, view, P, ground, r) {
 }
 
 function render(canvas, st, view) {
+  if (st.style === "type") return renderType(canvas, st, view);
   if (st.style === "material") return renderMaterial(canvas, st, view);
   if (st.style === "abstract" || st.style === "gradient") return renderArt(canvas, st, view);
   const { W, H } = view, k = view.k ?? 1, { cx, cy } = camera(st, W, H);

@@ -84,7 +84,9 @@ const t = (key, ...args) => { const v = STR[key][EN ? 1 : 0]; return typeof v ==
 // English names for data entries, by id (Spanish names live in data.js).
 const NAMES_EN = {
   // styles
-  pattern: "Pattern", material: "Material", abstract: "Abstract", gradient: "Gradient",
+  pattern: "Pattern", material: "Material", abstract: "Abstract", gradient: "Gradient", type: "Type",
+  // type compositions
+  bloque: "Block", eco: "Echo", cascada: "Cascade", franjas: "Bands", circulo: "Circle", cinta: "Ribbon",
   // patterns
   perforado: "Perforated", rejilla: "Lattice", panal: "Honeycomb", semitono: "Halftone", anillos: "Rings", rombos: "Diamonds",
   placa: "Tread plate", cruces: "Crosses", triangulos: "Triangles", escamas: "Scales", ondas: "Waves", chevron: "Zigzag",
@@ -131,10 +133,11 @@ const PAGE_EN = {
   "Diseño": "Design", "Color": "Colour", "Ajustes": "Adjust", "Pantalla": "Screen", "Favoritos": "Favourites",
   "Estilo": "Style", "Nueva variación": "New variation", "Restaurar fondo original": "Restore original wallpaper",
   "Patrón": "Pattern", "Forma": "Shape", "Composición": "Composition", "Degradado": "Gradient",
-  "Texto": "Text", "Tipografía": "Typeface", "Composición": "Layout", "Tamaño": "Size", "Posición vertical": "Vertical position",
+  "Texto": "Text", "Composición tipográfica": "Type layout", "Tipografía": "Typeface", "Composición": "Layout", "Tamaño": "Size", "Posición vertical": "Vertical position",
   "Espaciado entre letras": "Letter spacing", "Izquierda": "Left", "Centro": "Centre", "Derecha": "Right", "Mayúsculas": "Uppercase",
   "Caja plana detrás del texto": "Flat box behind the text", "Color del texto": "Text colour", "Texto del fondo": "Wallpaper text",
   "Escribe un texto (opcional)": "Type some text (optional)", "Alineación del texto": "Text alignment",
+  "El texto, la tipografía y las mayúsculas se eligen en la pestaña Texto.": "Text, typeface and upper case are set in the Text tab.",
   "Hasta 4 líneas. Se guarda con el diseño en Favoritos y en los enlaces.": "Up to 4 lines. It is saved with the design in Favourites and links.",
   "Figuras junto a la caja": "Shapes next to the box", "Quitar figuras": "Leave shapes out", "Redondear puntas": "Round the tips",
   "Tema": "Theme", "Oscuro": "Dark", "Claro": "Light", "Paleta": "Palette", "Tu paleta": "Your palette",
