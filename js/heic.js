@@ -27,20 +27,28 @@ const HEVC_QP = 16;            // 0–51, lower is better: ~16 is visually lossl
 const BITS_PER_PIXEL = 4;      // fallback budget for the kept frame
 const WARMUP_FRAMES = 3;       // fallback: frames encoded before the kept key frame
 
-async function hevcConfig(w, h) {
+async function hevcConfig(w, h, allowQuantizer) {
   const codec = hevcCodec(w, h);
   const base = { codec, width: w, height: h, framerate: 1, latencyMode: "quality", hevc: { format: "hevc" } };
   const quantizer = Object.assign({}, base, { bitrateMode: "quantizer" });
-  try { if ((await VideoEncoder.isConfigSupported(quantizer)).supported) return { config: quantizer, quantizer: true }; } catch (e) {}
+  if (allowQuantizer) {
+    try { if ((await VideoEncoder.isConfigSupported(quantizer)).supported) return { config: quantizer, quantizer: true }; } catch (e) {}
+  }
   const levelMax = codec.includes("L153") ? 40e6 : 120e6; // HEVC Main tier max bitrate, levels 5.1 / 6.1
   const bitrate = Math.round(Math.min(w * h * BITS_PER_PIXEL, levelMax * 0.95));
   return { config: Object.assign({}, base, { bitrate, bitrateMode: "variable" }), quantizer: false };
 }
 
 // Encodes a canvas as one HEVC key frame. Returns the hvcC record, the length-prefixed NAL data and the colour space.
+// An encoder that claims the quantizer mode but fails in it gets a second try with the bitrate fallback.
 async function encodeHevc(canvas) {
+  try { return await encodeHevcWith(canvas, true); }
+  catch (e) { return await encodeHevcWith(canvas, false); }
+}
+
+async function encodeHevcWith(canvas, allowQuantizer) {
   const w = canvas.width, h = canvas.height;
-  const { config, quantizer } = await hevcConfig(w, h);
+  const { config, quantizer } = await hevcConfig(w, h, allowQuantizer);
   let desc = null, colorSpace = null, err = null, last = null;
   const enc = new VideoEncoder({
     output: (chunk, meta) => {
