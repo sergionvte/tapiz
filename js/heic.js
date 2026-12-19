@@ -19,14 +19,32 @@ async function heicSupported(w, h) {
   } catch (e) { return false; }
 }
 
+// Rate control (bitrate modes) is built for video: on a lone frame the encoder has no history and
+// plays it safe, so the image came out soft and blocky. Prefer a fixed quantizer (constant quality);
+// where the encoder doesn't offer it, give a generous bitrate and let rate control settle on repeats
+// of the same frame before the key frame that is kept.
+const HEVC_QP = 16;            // 0–51, lower is better: ~16 is visually lossless for flat graphics and gradients
+const BITS_PER_PIXEL = 4;      // fallback budget for the kept frame
+const WARMUP_FRAMES = 3;       // fallback: frames encoded before the kept key frame
+
+async function hevcConfig(w, h) {
+  const codec = hevcCodec(w, h);
+  const base = { codec, width: w, height: h, framerate: 1, latencyMode: "quality", hevc: { format: "hevc" } };
+  const quantizer = Object.assign({}, base, { bitrateMode: "quantizer" });
+  try { if ((await VideoEncoder.isConfigSupported(quantizer)).supported) return { config: quantizer, quantizer: true }; } catch (e) {}
+  const levelMax = codec.includes("L153") ? 40e6 : 120e6; // HEVC Main tier max bitrate, levels 5.1 / 6.1
+  const bitrate = Math.round(Math.min(w * h * BITS_PER_PIXEL, levelMax * 0.95));
+  return { config: Object.assign({}, base, { bitrate, bitrateMode: "variable" }), quantizer: false };
+}
+
 // Encodes a canvas as one HEVC key frame. Returns the hvcC record, the length-prefixed NAL data and the colour space.
 async function encodeHevc(canvas) {
   const w = canvas.width, h = canvas.height;
-  let desc = null, colorSpace = null, err = null;
-  const parts = [];
+  const { config, quantizer } = await hevcConfig(w, h);
+  let desc = null, colorSpace = null, err = null, last = null;
   const enc = new VideoEncoder({
     output: (chunk, meta) => {
-      const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); parts.push(b);
+      if (chunk.type === "key") { const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); last = b; }
       if (meta && meta.decoderConfig) {
         if (meta.decoderConfig.description) desc = new Uint8Array(meta.decoderConfig.description.buffer || meta.decoderConfig.description).slice();
         colorSpace = meta.decoderConfig.colorSpace || null;
@@ -34,18 +52,19 @@ async function encodeHevc(canvas) {
     },
     error: (e) => { err = e; },
   });
-  enc.configure({ codec: hevcCodec(w, h), width: w, height: h, bitrate: Math.round(w * h * 1.5), framerate: 1,
-                  latencyMode: "quality", hevc: { format: "hevc" } });
-  const frame = new VideoFrame(canvas, { timestamp: 0 });
-  enc.encode(frame, { keyFrame: true });
-  frame.close();
+  enc.configure(config);
+  const frames = quantizer ? 1 : WARMUP_FRAMES;
+  for (let i = 0; i < frames; i++) {
+    const frame = new VideoFrame(canvas, { timestamp: i * 1e6, duration: 1e6 });
+    const keyFrame = i === 0 || i === frames - 1;
+    enc.encode(frame, quantizer ? { keyFrame, hevc: { quantizer: HEVC_QP } } : { keyFrame });
+    frame.close();
+  }
   await enc.flush();
   enc.close();
   if (err) throw err;
-  if (!desc || !parts.length) throw new Error("HEVC encoder gave no configuration record");
-  const data = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let o = 0; for (const p of parts) { data.set(p, o); o += p.length; }
-  return { hvcC: desc, data, colorSpace };
+  if (!desc || !last) throw new Error("HEVC encoder gave no configuration record");
+  return { hvcC: desc, data: last, colorSpace };
 }
 
 // ---- ISO-BMFF writing ----
